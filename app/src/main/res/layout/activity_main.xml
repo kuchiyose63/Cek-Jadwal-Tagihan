@@ -176,20 +176,44 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Pencarian & Filter -->
-    <EditText
-        android:id="@+id/etSearch"
+    <!-- Kotak Pencarian & Kotak Filter Sales / Penjab -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
         android:layout_marginHorizontal="10dp"
         android:layout_marginTop="8dp"
-        android:background="@android:drawable/edit_text"
-        android:hint="Cari ID (BEP...), Nama Toko, atau Penjab..."
-        android:inputType="text"
-        android:maxLines="1"
-        android:paddingHorizontal="12dp"
-        android:textSize="13sp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
+        <EditText
+            android:id="@+id/etSearch"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1.35"
+            android:background="@android:drawable/edit_text"
+            android:hint="Cari ID / Nama Toko..."
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingHorizontal="10dp"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@android:drawable/edit_text"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="4dp">
+
+            <Spinner
+                android:id="@+id/spinnerPenjab"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Filter Status Chip -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
