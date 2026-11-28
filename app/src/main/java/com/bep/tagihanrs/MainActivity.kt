@@ -38,8 +38,12 @@ class MainActivity : AppCompatActivity() {
     private val numberFormat = NumberFormat.getNumberInstance(Locale("in", "ID"))
 
     private var availableSheets: List<SheetInfo> = emptyList()
+    private var penjabOptions: List<String> = listOf("Semua Sales")
     private var allItems: List<TagihanItem> = emptyList()
     private var rawTotalTagihan: Long = 0L
+
+    private var ignoreSheetSelection = false
+    private var ignorePenjabSelection = false
 
     private val prefs by lazy { getSharedPreferences("cek_jadwal_tagihan_prefs", Context.MODE_PRIVATE) }
     private val cachedExcelFile by lazy { File(filesDir, "cached_tagihan.xlsx") }
@@ -51,6 +55,7 @@ class MainActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupListeners()
+        updatePenjabSpinner(emptyList())
         loadInitialData()
     }
 
@@ -94,9 +99,25 @@ class MainActivity : AppCompatActivity() {
 
         binding.spinnerSheet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (ignoreSheetSelection) {
+                    ignoreSheetSelection = false
+                    return
+                }
                 val selectedSheet = availableSheets.getOrNull(position) ?: return
                 prefs.edit().putString("last_sheet_name", selectedSheet.name).apply()
                 loadSheetFromCache(selectedSheet)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        binding.spinnerPenjab.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (ignorePenjabSelection) {
+                    ignorePenjabSelection = false
+                    return
+                }
+                applyFilter()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -122,7 +143,7 @@ class MainActivity : AppCompatActivity() {
         if (cachedExcelFile.exists()) {
             val lastSync = prefs.getString("last_sync_time", "-").orEmpty()
             binding.tvLastSync.text = "Mode Offline Cache • Terakhir update: $lastSync"
-            parseAvailableSheets()
+            parseAvailableSheets(selectLastSheet = false)
         }
     }
 
@@ -144,7 +165,8 @@ class MainActivity : AppCompatActivity() {
 
                 saveUrlToHistory(url)
                 binding.tvLastSync.text = "Tersinkronisasi • $nowStr"
-                parseAvailableSheets()
+                // Saat ambil data baru, otomatis arahkan ke sheet terakhir
+                parseAvailableSheets(selectLastSheet = true)
                 Toast.makeText(this@MainActivity, "Data jadwal berhasil diperbarui", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(
@@ -159,7 +181,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun parseAvailableSheets() {
+    private fun parseAvailableSheets(selectLastSheet: Boolean) {
         lifecycleScope.launch {
             try {
                 val sheets = withContext(Dispatchers.IO) {
@@ -174,12 +196,23 @@ class MainActivity : AppCompatActivity() {
                 ).apply {
                     setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                 }
+
+                ignoreSheetSelection = true
                 binding.spinnerSheet.adapter = spinnerAdapter
 
-                val savedSheet = prefs.getString("last_sheet_name", null)
-                val targetIndex = sheets.indexOfFirst { it.name == savedSheet }.let { if (it >= 0) it else 0 }
                 if (sheets.isNotEmpty()) {
-                    binding.spinnerSheet.setSelection(targetIndex)
+                    val targetIndex = if (selectLastSheet) {
+                        sheets.lastIndex
+                    } else {
+                        val savedSheet = prefs.getString("last_sheet_name", null)
+                        sheets.indexOfFirst { it.name == savedSheet }
+                            .let { if (it >= 0) it else sheets.lastIndex }
+                    }
+
+                    val targetSheet = sheets[targetIndex]
+                    prefs.edit().putString("last_sheet_name", targetSheet.name).apply()
+                    binding.spinnerSheet.setSelection(targetIndex, false)
+                    loadSheetFromCache(targetSheet)
                 }
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Error membaca sheet: ${e.message}", Toast.LENGTH_LONG).show()
@@ -196,6 +229,7 @@ class MainActivity : AppCompatActivity() {
                 binding.tvReportTitle.text = report.reportTitle
                 allItems = report.items
                 rawTotalTagihan = report.totalTagihan
+                updatePenjabSpinner(report.items)
                 applyFilter()
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Gagal memproses sheet: ${e.message}", Toast.LENGTH_LONG).show()
@@ -203,14 +237,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updatePenjabSpinner(items: List<TagihanItem>) {
+        val previousSelected = penjabOptions.getOrNull(binding.spinnerPenjab.selectedItemPosition)
+        val distinctSales = items
+            .map { it.penjab.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+
+        penjabOptions = listOf("Semua Sales") + distinctSales
+
+        val penjabAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            penjabOptions
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+
+        ignorePenjabSelection = true
+        binding.spinnerPenjab.adapter = penjabAdapter
+
+        val restoredIndex = previousSelected?.let { penjabOptions.indexOf(it) } ?: 0
+        binding.spinnerPenjab.setSelection(if (restoredIndex >= 0) restoredIndex else 0, false)
+    }
+
     private fun applyFilter() {
         val query = binding.etSearch.text.toString().trim().lowercase()
         val checkedChipId = binding.chipGroupFilter.checkedChipId
+        val selectedPenjabPos = binding.spinnerPenjab.selectedItemPosition
+        val selectedPenjab = if (selectedPenjabPos > 0) penjabOptions.getOrNull(selectedPenjabPos) else null
 
         val filtered = allItems.filter { item ->
+            val matchPenjab = selectedPenjab == null ||
+                item.penjab.trim().equals(selectedPenjab, ignoreCase = true)
+
             val matchQuery = query.isEmpty() ||
                 item.namaToko.lowercase().contains(query) ||
                 item.id.lowercase().contains(query) ||
+                item.upline.lowercase().contains(query) ||
                 item.penjab.lowercase().contains(query)
 
             val matchChip = when (checkedChipId) {
@@ -220,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                 else -> true
             }
 
-            matchQuery && matchChip
+            matchPenjab && matchQuery && matchChip
         }
 
         adapter.submitList(filtered)
