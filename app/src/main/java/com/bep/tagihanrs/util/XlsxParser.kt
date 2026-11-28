@@ -16,6 +16,19 @@ import kotlin.math.roundToLong
 
 object XlsxParser {
 
+    private class RowData {
+        private val cells = mutableMapOf<Int, String>()
+
+        operator fun get(colIndex: Int): String? = cells[colIndex]
+
+        operator fun set(colIndex: Int, value: String) {
+            cells[colIndex] = value
+        }
+
+        val values: Collection<String>
+            get() = cells.values
+    }
+
     fun getSheets(xlsxFile: File): List<SheetInfo> {
         val entries = readZipEntries(xlsxFile)
         val workbookBytes = entries["xl/workbook.xml"]
@@ -49,8 +62,8 @@ object XlsxParser {
             ?: sheet.name
 
         // Cari baris header (mengandung "NAMA TOKO" atau "ID"), default baris index 1
-        val headerRowIndex = rows.indexOfFirst { rowMap ->
-            rowMap.values.any { it.equals("NAMA TOKO", ignoreCase = true) || it.equals("ID", ignoreCase = true) }
+        val headerRowIndex = rows.indexOfFirst { row ->
+            row.values.any { it.equals("NAMA TOKO", ignoreCase = true) || it.equals("ID", ignoreCase = true) }
         }.let { if (it >= 0) it else 1 }
 
         val items = mutableListOf<TagihanItem>()
@@ -186,11 +199,11 @@ object XlsxParser {
         return strings
     }
 
-    private fun parseWorksheetRows(xmlBytes: ByteArray, sharedStrings: List<String>): List> {
-        val rows = mutableListOf>()
+    private fun parseWorksheetRows(xmlBytes: ByteArray, sharedStrings: List<String>): List<RowData> {
+        val rows = mutableListOf<RowData>()
         val parser = createParser(xmlBytes)
         var event = parser.eventType
-        var currentRow = mutableMapOf<Int, String>()
+        var currentRow = RowData()
         var currentColIndex = -1
         var currentCellType: String? = null
 
@@ -198,7 +211,7 @@ object XlsxParser {
             when (event) {
                 XmlPullParser.START_TAG -> {
                     when (parser.name) {
-                        "row" -> currentRow = mutableMapOf()
+                        "row" -> currentRow = RowData()
                         "c" -> {
                             val ref = parser.getAttributeValue(null, "r").orEmpty()
                             currentColIndex = cellRefToColIndex(ref)
