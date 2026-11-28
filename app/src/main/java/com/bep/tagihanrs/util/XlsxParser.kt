@@ -55,32 +55,18 @@ object XlsxParser {
             return ParsedReport("DATA KOSONG", emptyList(), 0L)
         }
 
-        // Baris 1 (index 0): Judul laporan (misal: TAGIHAN TANGGAL 28 NOVEMBER 2026)
-        val reportTitle = rows.firstOrNull()
-            ?.values
-            ?.firstOrNull { it.isNotBlank() }
+        // Ambil judul laporan dari baris judul pertama (misal: TAGIHAN TANGGAL 28 NOVEMBER 2026)
+        val reportTitle = rows.firstOrNull { row ->
+            row.values.any { it.contains("TAGIHAN", ignoreCase = true) }
+        }?.values?.firstOrNull { it.isNotBlank() }
+            ?: rows.firstOrNull()?.values?.firstOrNull { it.isNotBlank() }
             ?: sheet.name
 
-        // Cari baris header (mengandung "NAMA TOKO" atau "ID"), default baris index 1
-        val headerRowIndex = rows.indexOfFirst { row ->
-            row.values.any { it.equals("NAMA TOKO", ignoreCase = true) || it.equals("ID", ignoreCase = true) }
-        }.let { if (it >= 0) it else 1 }
-
         val items = mutableListOf<TagihanItem>()
-        var explicitTotal: Long? = null
+        val tableTotals = mutableListOf<Long>()
 
-        for (i in (headerRowIndex + 1) until rows.size) {
-            val row = rows[i]
+        for (row in rows) {
             if (row.values.all { it.isBlank() }) continue
-
-            val isTotalRow = row.values.any { it.contains("TOTAL TAGIHAN", ignoreCase = true) }
-            if (isTotalRow) {
-                val totalRaw = row[9] ?: row.values.lastOrNull { parseNumber(it) != 0L }
-                if (totalRaw != null) {
-                    explicitTotal = parseNumber(totalRaw)
-                }
-                break
-            }
 
             val no = row[0].orEmpty().trim()
             val susRaw = row[1].orEmpty().trim()
@@ -92,6 +78,25 @@ object XlsxParser {
             val aktivitasRaw = row[7].orEmpty().trim()
             val limitRaw = row[8].orEmpty().trim()
             val saldoRaw = row[9].orEmpty().trim()
+
+            // Lewati baris judul blok tabel (TAGIHAN TANGGAL ...)
+            val isTitleRow = row.values.any { it.contains("TAGIHAN TANGGAL", ignoreCase = true) }
+            if (isTitleRow) continue
+
+            // Lewati baris header kolom yang berulang di setiap blok tabel sales
+            val isHeaderRow = namaToko.equals("NAMA TOKO", ignoreCase = true) ||
+                (no.equals("NO", ignoreCase = true) && id.equals("ID", ignoreCase = true))
+            if (isHeaderRow) continue
+
+            // Catat nominal TOTAL TAGIHAN per blok, lalu lanjut ke blok tabel berikutnya (jangan break)
+            val isTotalRow = row.values.any { it.contains("TOTAL TAGIHAN", ignoreCase = true) }
+            if (isTotalRow) {
+                val totalRaw = row[9] ?: row.values.lastOrNull { parseNumber(it) != 0L }
+                if (totalRaw != null) {
+                    tableTotals.add(parseNumber(totalRaw))
+                }
+                continue
+            }
 
             if (namaToko.isBlank() && id.isBlank()) continue
 
@@ -115,8 +120,13 @@ object XlsxParser {
             )
         }
 
-        val totalTagihan = explicitTotal ?: items.sumOf { it.saldo }
-        return ParsedReport(reportTitle, items, totalTagihan)
+        val grandTotal = if (tableTotals.isNotEmpty()) {
+            tableTotals.sum()
+        } else {
+            items.sumOf { it.saldo }
+        }
+
+        return ParsedReport(reportTitle, items, grandTotal)
     }
 
     private fun readZipEntries(file: File): Map<String, ByteArray> {
