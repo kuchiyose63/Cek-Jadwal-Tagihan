@@ -55,21 +55,26 @@ object XlsxParser {
             return ParsedReport("DATA KOSONG", emptyList(), 0L)
         }
 
-        // Ambil judul laporan dari baris judul pertama (misal: TAGIHAN TANGGAL 28 NOVEMBER 2026)
+        // Ambil judul laporan dari baris judul jadwal (misal: TAGIHAN TANGGAL 28 NOVEMBER 2026)
         val reportTitle = rows.firstOrNull { row ->
-            row.values.any { it.contains("TAGIHAN", ignoreCase = true) }
+            row.values.any {
+                it.contains("TAGIHAN", ignoreCase = true) &&
+                    !it.contains("TOTAL TAGIHAN", ignoreCase = true) &&
+                    !it.contains("BELUM TUNTAS", ignoreCase = true)
+            }
         }?.values?.firstOrNull { it.isNotBlank() }
             ?: rows.firstOrNull()?.values?.firstOrNull { it.isNotBlank() }
             ?: sheet.name
 
         val items = mutableListOf<TagihanItem>()
         val tableTotals = mutableListOf<Long>()
+        var isScheduleSection = true
 
         for (row in rows) {
             if (row.values.all { it.isBlank() }) continue
 
             val no = row[0].orEmpty().trim()
-            val susRaw = row[1].orEmpty().trim()
+            val col1 = row[1].orEmpty().trim()
             val upline = row[2].orEmpty().trim()
             val id = row[3].orEmpty().trim()
             val namaToko = row[4].orEmpty().trim()
@@ -79,16 +84,39 @@ object XlsxParser {
             val limitRaw = row[8].orEmpty().trim()
             val saldoRaw = row[9].orEmpty().trim()
 
-            // Lewati baris judul blok tabel (TAGIHAN TANGGAL ...)
-            val isTitleRow = row.values.any { it.contains("TAGIHAN TANGGAL", ignoreCase = true) }
-            if (isTitleRow) continue
+            // Lewati bagian BELUM TUNTAS & RS SUSPEND/ZERO
+            val isExcludedSection = row.values.any {
+                it.contains("BELUM TUNTAS", ignoreCase = true) ||
+                    it.contains("RS SUSPEND", ignoreCase = true)
+            }
+            if (isExcludedSection) {
+                isScheduleSection = false
+                continue
+            }
 
-            // Lewati baris header kolom yang berulang di setiap blok tabel sales
-            val isHeaderRow = namaToko.equals("NAMA TOKO", ignoreCase = true) ||
-                (no.equals("NO", ignoreCase = true) && id.equals("ID", ignoreCase = true))
-            if (isHeaderRow) continue
+            // Aktifkan kembali jika menemui judul blok jadwal (TAGIHAN TANGGAL ...)
+            val isScheduleTitle = row.values.any {
+                it.contains("TAGIHAN", ignoreCase = true) &&
+                    !it.contains("TOTAL TAGIHAN", ignoreCase = true)
+            }
+            if (isScheduleTitle) {
+                isScheduleSection = true
+                continue
+            }
 
-            // Catat nominal TOTAL TAGIHAN per blok, lalu lanjut ke blok tabel berikutnya (jangan break)
+            // Deteksi baris header kolom
+            val isHeaderRow = row.values.any { it.equals("NAMA TOKO", ignoreCase = true) } ||
+                (no.equals("NO", ignoreCase = true) && (col1.equals("SUS", ignoreCase = true) || col1.equals("ID", ignoreCase = true)))
+            if (isHeaderRow) {
+                // Tabel jadwal memiliki kolom ke-2 "SUS", sedangkan tabel belum tuntas kolom ke-2 adalah "ID"
+                isScheduleSection = col1.equals("SUS", ignoreCase = true)
+                continue
+            }
+
+            // Abaikan seluruh baris & total yang berada di bagian BELUM TUNTAS & RS SUSPEND
+            if (!isScheduleSection) continue
+
+            // Catat nominal TOTAL TAGIHAN dari blok jadwal saja
             val isTotalRow = row.values.any { it.contains("TOTAL TAGIHAN", ignoreCase = true) }
             if (isTotalRow) {
                 val totalRaw = row[9] ?: row.values.lastOrNull { parseNumber(it) != 0L }
@@ -105,7 +133,7 @@ object XlsxParser {
             items.add(
                 TagihanItem(
                     no = no.ifBlank { (items.size + 1).toString() },
-                    isSuspended = susRaw.equals("TRUE", ignoreCase = true) || susRaw == "1",
+                    isSuspended = col1.equals("TRUE", ignoreCase = true) || col1 == "1",
                     upline = upline,
                     id = id,
                     namaToko = namaToko,
