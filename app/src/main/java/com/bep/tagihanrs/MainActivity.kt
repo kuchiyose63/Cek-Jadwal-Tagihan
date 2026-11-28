@@ -4,11 +4,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.text.Editable
+import android.text.Html
 import android.text.TextWatcher
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -97,6 +100,10 @@ class MainActivity : AppCompatActivity() {
             showHistoryDialog()
         }
 
+        binding.btnAbout.setOnClickListener {
+            showAboutAndChangelogDialog()
+        }
+
         binding.spinnerSheet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (ignoreSheetSelection) {
@@ -165,7 +172,6 @@ class MainActivity : AppCompatActivity() {
 
                 saveUrlToHistory(url)
                 binding.tvLastSync.text = "Tersinkronisasi • $nowStr"
-                // Saat ambil data baru, otomatis arahkan ke sheet terakhir
                 parseAvailableSheets(selectLastSheet = true)
                 Toast.makeText(this@MainActivity, "Data jadwal berhasil diperbarui", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -299,6 +305,45 @@ class MainActivity : AppCompatActivity() {
         binding.tvTotalTagihan.text = "Rp ${numberFormat.format(displayTotal)}"
         binding.tvTotalToko.text = "${filtered.size} Toko"
         binding.tvEmptyState.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun showAboutAndChangelogDialog() {
+        val htmlContent = """
+            <b>Cek Jadwal Tagihan</b><br/>
+            Versi: <b>v${BuildConfig.VERSION_NAME}</b> (Build #${BuildConfig.VERSION_CODE})<br/><br/>
+            <b>Tentang Aplikasi:</b><br/>
+            Aplikasi pemantau jadwal penagihan reseller langsung dari tautan publik Excel OneDrive tanpa perlu login akun Microsoft. Mendukung multi-sheet, filter per sales/penjab, pencarian cepat, dan penyimpanan cache offline.<br/><br/>
+            <b>Riwayat Versi (Changelog):</b><br/><br/>
+            <b>• v1.2.x (Terbaru)</b><br/>
+            - Membaca seluruh blok tabel sales dalam satu sheet secara utuh.<br/>
+            - Mengecualikan bagian <i>BELUM TUNTAS &amp; RS SUSPEND/ZERO</i> agar hanya jadwal penagihan aktif yang dihitung.<br/>
+            - Menambahkan kotak dropdown filter <b>Sales / Penjab</b>.<br/>
+            - Otomatis memilih sheet terakhir saat menekan tombol <b>Ambil</b>.<br/>
+            - Penambahan menu <b>Info &amp; Riwayat Versi</b> di dalam aplikasi.<br/><br/>
+            <b>• v1.1.x</b><br/>
+            - Dukungan tautan publik OneDrive format baru (<code>1drv.ms/x/c/...</code>) tanpa login.<br/>
+            - Penomoran versi build otomatis melalui GitHub Actions.<br/><br/>
+            <b>• v1.0.0</b><br/>
+            - Rilis awal: input link OneDrive, riwayat link bulanan, pemilih sheet, mode offline cache, dan filter status toko.
+        """.trimIndent()
+
+        val padding = (18 * resources.displayMetrics.density).toInt()
+        val textView = TextView(this).apply {
+            text = Html.fromHtml(htmlContent, Html.FROM_HTML_MODE_LEGACY)
+            textSize = 13f
+            setLineSpacing(4f, 1.15f)
+            setPadding(padding, padding / 2, padding, padding / 2)
+        }
+
+        val scrollView = ScrollView(this).apply {
+            addView(textView)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Tentang & Riwayat Versi")
+            .setView(scrollView)
+            .setPositiveButton("Tutup", null)
+            .show()
     }
 
     private fun saveUrlToHistory(url: String) {
