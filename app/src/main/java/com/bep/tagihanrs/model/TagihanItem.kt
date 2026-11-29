@@ -21,7 +21,10 @@ data class SheetInfo(
 )
 
 data class ParsedReport(
-    val reportTitle: String,
-    val items: List<TagihanItem>,
-    val totalTagihan: Long
+    val jadwalTitle: String,
+    val jadwalItems: List<TagihanItem>,
+    val jadwalTotal: Long,
+    val belumTuntasTitle: String,
+    val belumTuntasItems: List<TagihanItem>,
+    val belumTuntasTotal: Long
 )
