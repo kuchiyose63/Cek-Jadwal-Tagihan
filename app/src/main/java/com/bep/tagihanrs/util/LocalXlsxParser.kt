@@ -68,14 +68,23 @@ object LocalXlsxParser {
         val idxPenjab = findColumnIndex(headers, listOf("PENJAB", "SALES", "MARKETING", "CANVASER", "ADMIN"))
         val idxPhone = findColumnIndex(headers, listOf("NO TELP", "NO. TELP", "TELP", "NO HP", "NO. HP", "HP", "PENGIRIM", "NO PENGIRIM", "SENDER", "TUJUAN", "MSISDN", "WHATSAPP", "WA", "NOMOR"))
         val idxStatus = findColumnIndex(headers, listOf("SUS", "SUSPEND", "STATUS", "TIPE", "JENIS", "AKTIF", "BANK"))
-        val idxJadwal = findColumnIndex(headers, listOf("KETERANGAN / JADWAL", "JADWAL", "KETERANGAN", "KET"))
+        val idxJadwal = findColumnIndex(headers, listOf("KETERANGAN / JADWAL", "KETERANGAN", "JADWAL", "KET", "BERITA", "DESKRIPSI"))
         val idxLimit = findColumnIndex(headers, listOf("LIMIT SALDO", "LIMIT", "PLAFON"))
         val idxTanggal = findColumnIndex(headers, listOf("AKTIF TERAKHIR", "TANGGAL", "TGL", "WAKTU", "JAM", "AKTIVITAS", "UPDATE", "CREATED", "LAST"))
-        val idxNominal = findColumnIndex(headers, listOf("SALDO", "SALDO RS", "NOMINAL", "JUMLAH", "DEPOSIT", "DEPO", "KREDIT", "NILAI", "TOTAL"))
+
+        val idxNominal: Int
+        val idxSaldoAkhir: Int
+        if (menuType == 3) {
+            idxNominal = findColumnIndex(headers, listOf("JUMLAH", "NOMINAL", "DEPOSIT", "DEPO", "MUTASI", "KREDIT", "NILAI"))
+            idxSaldoAkhir = findColumnIndex(headers, listOf("SALDO AKHIR", "SISA SALDO", "SALDO SESUDAH", "SALDO"))
+        } else {
+            idxNominal = findColumnIndex(headers, listOf("SALDO", "SALDO RS", "NOMINAL", "JUMLAH", "DEPOSIT", "DEPO", "KREDIT", "NILAI", "TOTAL"))
+            idxSaldoAkhir = -1
+        }
 
         val mappedIndices = setOf(
             idxNo, idxId, idxNama, idxUpline, idxPenjab,
-            idxPhone, idxStatus, idxJadwal, idxLimit, idxTanggal, idxNominal
+            idxPhone, idxStatus, idxJadwal, idxLimit, idxTanggal, idxNominal, idxSaldoAkhir
         ).filter { it >= 0 }.toSet()
 
         val items = mutableListOf<LocalExcelItem>()
@@ -101,7 +110,7 @@ object LocalXlsxParser {
             var phoneVal = formatPhoneCell(getCell(row, idxPhone))
             val statusVal = getCell(row, idxStatus)
             val jadwalVal = getCell(row, idxJadwal)
-            val tanggalVal = formatDateCell(getCell(row, idxTanggal))
+            val tanggalVal = formatDateCell(getCell(row, idxTanggal), includeSeconds = (menuType == 3))
 
             val limitRaw = getCell(row, idxLimit)
             val hasLimit = idxLimit >= 0 && limitRaw.isNotBlank() && parseNumberOrNull(limitRaw) != null
@@ -111,9 +120,26 @@ object LocalXlsxParser {
             val hasNominal = idxNominal >= 0 && nominalRaw.isNotBlank() && parseNumberOrNull(nominalRaw) != null
             val nominalVal = if (hasNominal) parseNumberOrNull(nominalRaw) ?: 0L else 0L
 
+            val saldoAkhirRaw = getCell(row, idxSaldoAkhir)
+            val hasSaldoAkhir = idxSaldoAkhir >= 0 && saldoAkhirRaw.isNotBlank() && parseNumberOrNull(saldoAkhirRaw) != null
+            val saldoAkhirVal = if (hasSaldoAkhir) parseNumberOrNull(saldoAkhirRaw) ?: 0L else 0L
+
+            // Khusus menu Histori Deposit (menuType == 3): hanya ambil DEPOSIT MASUK saja
+            if (menuType == 3) {
+                if (!hasNominal || nominalVal <= 0L) continue
+                val ketLower = "$jadwalVal $statusVal".lowercase()
+                if (ketLower.contains("transfer ke ") ||
+                    ketLower.contains("kirim ke ") ||
+                    ketLower.contains("penarikan") ||
+                    ketLower.contains("potong saldo")
+                ) {
+                    continue
+                }
+            }
+
             if (namaVal.isBlank()) {
                 namaVal = (0..maxCol).firstNotNullOfOrNull { col ->
-                    if (col == idxNo || col == idxId || col == idxPhone || col == idxNominal) null
+                    if (col in mappedIndices) null
                     else getCell(row, col).takeIf { it.any { ch -> ch.isLetter() } }
                 }.orEmpty()
             }
@@ -138,13 +164,12 @@ object LocalXlsxParser {
                 extras.add(LocalColumnValue(headerName, formattedCell))
             }
 
-            if (namaVal.isBlank() && idVal.isBlank() && phoneVal.isBlank() && extras.isEmpty()) {
+            if (namaVal.isBlank() && idVal.isBlank() && phoneVal.isBlank() && extras.isEmpty() && !hasNominal) {
                 continue
             }
 
             val detectedSenderType = detectSenderType(statusVal, phoneVal)
 
-            // Pencarian khusus ID atau Nama (dan nomor pengirim khusus tab No. Pengirim), tanpa Upline
             val searchTarget = if (menuType == 4) {
                 "$idVal $namaVal $phoneVal".lowercase()
             } else {
@@ -167,6 +192,8 @@ object LocalXlsxParser {
                     tanggal = tanggalVal,
                     nominal = nominalVal,
                     hasNominal = hasNominal,
+                    saldoAkhir = saldoAkhirVal,
+                    hasSaldoAkhir = hasSaldoAkhir,
                     extraDetails = extras,
                     searchBlob = searchTarget
                 )
@@ -175,7 +202,7 @@ object LocalXlsxParser {
 
         val defaultTitle = when (menuType) {
             2 -> "DATA ALL RESELLER (${sheet.name})"
-            3 -> "HISTORI DEPOSIT (${sheet.name})"
+            3 -> "HISTORI DEPOSIT MASUK (${sheet.name})"
             4 -> "DAFTAR NO. TELP / PENGIRIM (${sheet.name})"
             else -> sheet.name
         }
@@ -211,7 +238,7 @@ object LocalXlsxParser {
     private fun findHeaderRowIndex(rows: List<RowData>): Int {
         val keywords = listOf(
             "ID", "KODE", "NAMA", "RESELLER", "TOKO", "SALDO",
-            "DEPOSIT", "NOMINAL", "JUMLAH", "PENGIRIM", "TELP", "HP", "UPLINE"
+            "DEPOSIT", "NOMINAL", "JUMLAH", "PENGIRIM", "TELP", "HP", "UPLINE", "KETERANGAN"
         )
         val limit = minOf(12, rows.size)
         var bestRow = 0
@@ -273,14 +300,15 @@ object LocalXlsxParser {
         return digits.length in 7..15
     }
 
-    private fun formatDateCell(raw: String): String {
+    private fun formatDateCell(raw: String, includeSeconds: Boolean = false): String {
         val numeric = raw.toDoubleOrNull() ?: return raw
         if (numeric in 20000.0..100000.0) {
             val millis = ((numeric - 25569.0) * 86400.0 * 1000.0).roundToLong()
             val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                 timeInMillis = millis
             }
-            val sdf = SimpleDateFormat("dd/MM/yyyy HH.mm", Locale.US).apply {
+            val pattern = if (includeSeconds) "dd/MM/yy HH.mm.ss" else "dd/MM/yyyy HH.mm"
+            val sdf = SimpleDateFormat(pattern, Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
             return sdf.format(cal.time)
