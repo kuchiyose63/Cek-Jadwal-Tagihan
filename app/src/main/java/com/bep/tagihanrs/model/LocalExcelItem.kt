@@ -20,6 +20,8 @@ data class LocalExcelItem(
     val tanggal: String,
     val nominal: Long,
     val hasNominal: Boolean,
+    val saldoAkhir: Long = 0L,
+    val hasSaldoAkhir: Boolean = false,
     val extraDetails: List<LocalColumnValue>,
     val searchBlob: String
 )
