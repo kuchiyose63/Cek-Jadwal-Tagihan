@@ -298,6 +298,7 @@ class MainActivity : AppCompatActivity() {
             applyFilter()
         }
     }
+
     private fun loadInitialData() {
         val lastUrl = prefs.getString("last_url", "").orEmpty()
         binding.etUrlOneDrive.setText(lastUrl)
@@ -587,7 +588,7 @@ class MainActivity : AppCompatActivity() {
 
         val fileName = prefs.getString("local_file_name_$menuIndex", "data.xlsx").orEmpty()
         val importTime = prefs.getString("local_import_time_$menuIndex", "-").orEmpty()
-        binding.tvLocalFileInfo.text = "$fileName\nImpor:$importTime"
+        binding.tvLocalFileInfo.text = "$fileName\nImpor: $importTime"
         binding.tvLastSync.text = "Sumber: Excel Lokal ($fileName)"
 
         binding.tvReportTitle.text = parsed.title
@@ -737,10 +738,10 @@ class MainActivity : AppCompatActivity() {
                 val totalVal = filtered.sumOf { it.nominal }
                 binding.tvTotalTagihan.text = "Rp ${numberFormat.format(totalVal)}"
             } else {
-                binding.tvTotalTagihan.text = "${filtered.size}$unitLabel"
+                binding.tvTotalTagihan.text = "${filtered.size} $unitLabel"
             }
 
-            binding.tvTotalToko.text = "${filtered.size}$unitLabel"
+            binding.tvTotalToko.text = "${filtered.size} $unitLabel"
             binding.tvEmptyState.text = "Belum ada data.\nTekan tombol Import Excel (.xlsx) di atas untuk memuat data."
             binding.tvEmptyState.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         }
@@ -780,3 +781,72 @@ class MainActivity : AppCompatActivity() {
             .setView(scrollView)
             .setPositiveButton("Tutup", null)
             .show()
+    }
+
+    private fun saveUrlToHistory(url: String) {
+        val rawJson = prefs.getString("url_history", "[]") ?: "[]"
+        val arr = JSONArray(rawJson)
+        val filteredList = mutableListOf<JSONObject>()
+
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            if (obj.optString("url") != url) {
+                filteredList.add(obj)
+            }
+        }
+
+        val defaultLabel = SimpleDateFormat("MMMM yyyy", Locale("in", "ID")).format(Date())
+        val newEntry = JSONObject().apply {
+            put("label", "Jadwal $defaultLabel")
+            put("url", url)
+        }
+        filteredList.add(0, newEntry)
+
+        val newArr = JSONArray()
+        filteredList.take(12).forEach { newArr.put(it) }
+        prefs.edit().putString("url_history", newArr.toString()).apply()
+    }
+
+    private fun showHistoryDialog() {
+        val rawJson = prefs.getString("url_history", "[]") ?: "[]"
+        val arr = JSONArray(rawJson)
+        if (arr.length() == 0) {
+            Toast.makeText(this, "Belum ada riwayat link tersimpan", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = Array(arr.length()) { i ->
+            val obj = arr.getJSONObject(i)
+            "${obj.getString("label")}\n${obj.getString("url")}"
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Pilih Riwayat Link OneDrive")
+            .setItems(labels) { _, which ->
+                val selectedUrl = arr.getJSONObject(which).getString("url")
+                binding.etUrlOneDrive.setText(selectedUrl)
+                fetchFromOneDrive(selectedUrl)
+            }
+            .setNeutralButton("Ubah Nama Label") { _, _ ->
+                showRenameHistoryDialog(arr)
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showRenameHistoryDialog(arr: JSONArray) {
+        val firstObj = arr.getJSONObject(0)
+        val input = EditText(this).apply {
+            setText(firstObj.getString("label"))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ubah Nama Link Terakhir")
+            .setView(input)
+            .setPositiveButton("Simpan") { _, _ ->
+                firstObj.put("label", input.text.toString().trim())
+                prefs.edit().putString("url_history", arr.toString()).apply()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+}
