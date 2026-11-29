@@ -55,12 +55,10 @@ object XlsxParser {
             return ParsedReport("DATA KOSONG", emptyList(), 0L)
         }
 
-        // Ambil judul laporan dari baris judul jadwal (misal: TAGIHAN TANGGAL 28 NOVEMBER 2026)
+        // Ambil judul laporan dari baris judul jadwal (misal: TAGIHAN TANGGAL 17 NOVEMBER 2026)
         val reportTitle = rows.firstOrNull { row ->
             row.values.any {
-                it.contains("TAGIHAN", ignoreCase = true) &&
-                    !it.contains("TOTAL TAGIHAN", ignoreCase = true) &&
-                    !it.contains("BELUM TUNTAS", ignoreCase = true)
+                it.contains("TAGIHAN TANGGAL", ignoreCase = true)
             }
         }?.values?.firstOrNull { it.isNotBlank() }
             ?: rows.firstOrNull()?.values?.firstOrNull { it.isNotBlank() }
@@ -84,47 +82,60 @@ object XlsxParser {
             val limitRaw = row[8].orEmpty().trim()
             val saldoRaw = row[9].orEmpty().trim()
 
-            // Lewati bagian BELUM TUNTAS & RS SUSPEND/ZERO
-            val isExcludedSection = row.values.any {
-                it.contains("BELUM TUNTAS", ignoreCase = true) ||
-                    it.contains("RS SUSPEND", ignoreCase = true)
-            }
-            if (isExcludedSection) {
-                isScheduleSection = false
-                continue
-            }
+            val isDataSusRow = col1.equals("TRUE", ignoreCase = true) || col1.equals("FALSE", ignoreCase = true)
 
-            // Aktifkan kembali jika menemui judul blok jadwal (TAGIHAN TANGGAL ...)
-            val isScheduleTitle = row.values.any {
-                it.contains("TAGIHAN", ignoreCase = true) &&
-                    !it.contains("TOTAL TAGIHAN", ignoreCase = true)
-            }
-            if (isScheduleTitle) {
-                isScheduleSection = true
-                continue
+            // Deteksi judul banner non-jadwal (BELUM TUNTAS, RS SUSPEND, ZERO, TUNGGAKAN)
+            if (!isDataSusRow) {
+                val isExcludedBanner = row.values.any {
+                    it.contains("BELUM TUNTAS", ignoreCase = true) ||
+                        it.contains("RS SUSPEND", ignoreCase = true) ||
+                        it.contains("SUSPEND/ZERO", ignoreCase = true) ||
+                        it.contains("TUNGGAKAN", ignoreCase = true)
+                }
+                if (isExcludedBanner) {
+                    isScheduleSection = false
+                    continue
+                }
+
+                // Aktifkan kembali hanya jika menemui banner judul jadwal utama ("TAGIHAN TANGGAL ...")
+                val isScheduleBanner = row.values.any {
+                    it.contains("TAGIHAN TANGGAL", ignoreCase = true)
+                }
+                if (isScheduleBanner) {
+                    isScheduleSection = true
+                    continue
+                }
             }
 
             // Deteksi baris header kolom
             val isHeaderRow = row.values.any { it.equals("NAMA TOKO", ignoreCase = true) } ||
                 (no.equals("NO", ignoreCase = true) && (col1.equals("SUS", ignoreCase = true) || col1.equals("ID", ignoreCase = true)))
             if (isHeaderRow) {
-                // Tabel jadwal memiliki kolom ke-2 "SUS", sedangkan tabel belum tuntas kolom ke-2 adalah "ID"
-                isScheduleSection = col1.equals("SUS", ignoreCase = true)
+                // Tabel jadwal memiliki kolom ke-2 "SUS" dan kolom ke-5 "NAMA TOKO"
+                isScheduleSection = col1.equals("SUS", ignoreCase = true) &&
+                    namaToko.equals("NAMA TOKO", ignoreCase = true)
                 continue
             }
 
-            // Abaikan seluruh baris & total yang berada di bagian BELUM TUNTAS & RS SUSPEND
+            // Abaikan seluruh baris di luar bagian jadwal
             if (!isScheduleSection) continue
 
-            // Catat nominal TOTAL TAGIHAN dari blok jadwal saja
+            // Catat nominal TOTAL TAGIHAN hanya dari kolom J (index 9) pada tabel jadwal
             val isTotalRow = row.values.any { it.contains("TOTAL TAGIHAN", ignoreCase = true) }
             if (isTotalRow) {
-                val totalRaw = row[9] ?: row.values.lastOrNull { parseNumber(it) != 0L }
-                if (totalRaw != null) {
-                    tableTotals.add(parseNumber(totalRaw))
+                val totalColJ = row[9].orEmpty().trim()
+                if (totalColJ.isNotBlank()) {
+                    tableTotals.add(parseNumber(totalColJ))
                 }
                 continue
             }
+
+            // Validasi ketat baris data jadwal:
+            // 1. Kolom SUS (index 1) wajib TRUE atau FALSE (bukan ID toko seperti BEP...)
+            if (!isDataSusRow) continue
+
+            // 2. Kolom PENJAB (index 5) tidak boleh berupa angka saldo
+            if (isNumericOnly(penjab)) continue
 
             if (namaToko.isBlank() && id.isBlank()) continue
 
@@ -133,7 +144,7 @@ object XlsxParser {
             items.add(
                 TagihanItem(
                     no = no.ifBlank { (items.size + 1).toString() },
-                    isSuspended = col1.equals("TRUE", ignoreCase = true) || col1 == "1",
+                    isSuspended = col1.equals("TRUE", ignoreCase = true),
                     upline = upline,
                     id = id,
                     namaToko = namaToko,
@@ -155,6 +166,13 @@ object XlsxParser {
         }
 
         return ParsedReport(reportTitle, items, grandTotal)
+    }
+
+    private fun isNumericOnly(text: String): Boolean {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return false
+        val stripped = cleaned.replace(".", "").replace(",", "").replace("-", "").replace("+", "")
+        return stripped.isNotEmpty() && stripped.all { it.isDigit() }
     }
 
     private fun readZipEntries(file: File): Map<String, ByteArray> {
