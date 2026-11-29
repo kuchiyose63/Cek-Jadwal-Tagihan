@@ -26,9 +26,12 @@ import com.bep.tagihanrs.model.LocalParsedSheet
 import com.bep.tagihanrs.model.ParsedReport
 import com.bep.tagihanrs.model.SheetInfo
 import com.bep.tagihanrs.model.TagihanItem
+import com.bep.tagihanrs.ui.DepositTableAdapter
 import com.bep.tagihanrs.ui.DetailBottomSheet
 import com.bep.tagihanrs.ui.LocalExcelAdapter
+import com.bep.tagihanrs.ui.RecapFollowUpDialog
 import com.bep.tagihanrs.ui.TagihanAdapter
+import com.bep.tagihanrs.util.FollowUpStorage
 import com.bep.tagihanrs.util.LocalXlsxParser
 import com.bep.tagihanrs.util.OneDriveHelper
 import com.bep.tagihanrs.util.XlsxParser
@@ -51,6 +54,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tagihanAdapter: TagihanAdapter
     private lateinit var localAdapter: LocalExcelAdapter
+    private lateinit var depositTableAdapter: DepositTableAdapter
 
     // 0 = Jadwal (OneDrive), 1 = Belum Tuntas (OneDrive), 2 = Data All RS, 3 = Histori Depo, 4 = No. Pengirim
     private var activeMenuIndex: Int = 0
@@ -88,6 +92,7 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupListeners()
         updatePenjabSpinner(emptyList())
+        updateRecapButtonBadge()
         loadInitialData()
     }
 
@@ -113,8 +118,27 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        depositTableAdapter = DepositTableAdapter { item ->
+            val matchedTagihan = findTagihanById(item.id)
+            openDetailForId(
+                targetId = item.id,
+                fallbackName = item.nama,
+                fallbackUpline = item.upline,
+                fallbackPenjab = item.penjab,
+                tagihanItem = matchedTagihan
+            )
+        }
+
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = tagihanAdapter
+
+        binding.recyclerDepositTable.layoutManager = LinearLayoutManager(this)
+        binding.recyclerDepositTable.adapter = depositTableAdapter
+    }
+
+    private fun updateRecapButtonBadge() {
+        val count = FollowUpStorage.getRecapList(this).size
+        binding.btnRecap.text = if (count > 0) "Rekap ($count)" else "Rekap"
     }
 
     private fun findTagihanById(id: String): TagihanItem? {
@@ -141,11 +165,26 @@ class MainActivity : AppCompatActivity() {
             tagihanItem = tagihanItem,
             allRsItems = localParsedMap[2]?.items.orEmpty(),
             depoItems = localParsedMap[3]?.items.orEmpty(),
-            pengirimItems = localParsedMap[4]?.items.orEmpty()
+            pengirimItems = localParsedMap[4]?.items.orEmpty(),
+            onStateChanged = {
+                updateRecapButtonBadge()
+                if (activeMenuIndex in 0..1) {
+                    tagihanAdapter.notifyDataSetChanged()
+                }
+            }
         )
     }
 
     private fun setupListeners() {
+        binding.btnRecap.setOnClickListener {
+            RecapFollowUpDialog.show(this) {
+                updateRecapButtonBadge()
+                if (activeMenuIndex in 0..1) {
+                    tagihanAdapter.notifyDataSetChanged()
+                }
+            }
+        }
+
         binding.btnPaste.setOnClickListener {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -261,8 +300,6 @@ class MainActivity : AppCompatActivity() {
             parseOneDriveSheets(selectLastSheet = false)
         }
 
-        // Muat data Excel lokal (All RS, Histori Depo, No. Pengirim) di latar belakang
-        // agar langsung tersedia saat ID diketuk di menu mana pun
         for (menuIdx in 2..4) {
             preloadLocalExcel(menuIdx)
         }
@@ -291,7 +328,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (_: Exception) {
-                // Abaikan jika file lama rusak; akan diperbarui saat user impor ulang
             }
         }
     }
@@ -302,12 +338,13 @@ class MainActivity : AppCompatActivity() {
         binding.layoutOneDriveControls.visibility = if (isOneDriveMode) View.VISIBLE else View.GONE
         binding.layoutLocalControls.visibility = if (isOneDriveMode) View.GONE else View.VISIBLE
         binding.swipeRefresh.isEnabled = isOneDriveMode
-
-        // Reset pilihan chip ke "Semua" saat berpindah menu
         binding.chipAll.isChecked = true
 
         if (isOneDriveMode) {
+            binding.recyclerView.visibility = View.VISIBLE
+            binding.scrollDepositMain.visibility = View.GONE
             binding.recyclerView.adapter = tagihanAdapter
+
             binding.scrollChips.visibility = View.VISIBLE
             binding.chipSus.visibility = if (activeMenuIndex == 0) View.VISIBLE else View.GONE
             binding.chipNote.visibility = View.VISIBLE
@@ -324,7 +361,15 @@ class MainActivity : AppCompatActivity() {
             }
             refreshOneDriveDisplay()
         } else {
-            binding.recyclerView.adapter = localAdapter
+            if (activeMenuIndex == 3) {
+                binding.recyclerView.visibility = View.GONE
+                binding.scrollDepositMain.visibility = View.VISIBLE
+            } else {
+                binding.recyclerView.visibility = View.VISIBLE
+                binding.scrollDepositMain.visibility = View.GONE
+                binding.recyclerView.adapter = localAdapter
+            }
+
             binding.chipSus.visibility = View.GONE
             binding.chipNote.visibility = View.GONE
             binding.chipLimitZero.visibility = View.GONE
@@ -514,7 +559,7 @@ class MainActivity : AppCompatActivity() {
         val file = getLocalExcelFile(menuIndex)
         val defaultTitle = when (menuIndex) {
             2 -> "DATA ALL RESELLER"
-            3 -> "HISTORI DEPOSIT"
+            3 -> "HISTORI DEPOSIT MASUK"
             4 -> "NO. TELP / PENGIRIM"
             else -> "DATA EXCEL"
         }
@@ -649,7 +694,6 @@ class MainActivity : AppCompatActivity() {
                 val matchPenjab = selectedPenjab == null ||
                     item.penjab.trim().equals(selectedPenjab, ignoreCase = true)
 
-                // Hanya mencocokkan ID atau Nama (serta kontak khusus tab No. Pengirim), tanpa Upline
                 val matchQuery = query.isEmpty() || item.searchBlob.contains(query)
 
                 val matchChip = if (activeMenuIndex == 4) {
@@ -665,18 +709,18 @@ class MainActivity : AppCompatActivity() {
                 matchPenjab && matchQuery && matchChip
             }
 
-            val amountLabel = when (activeMenuIndex) {
-                2 -> "SALDO RS"
-                3 -> "NOMINAL DEPOSIT"
-                else -> "NOMINAL"
+            if (activeMenuIndex == 3) {
+                depositTableAdapter.submitList(filtered)
+                binding.scrollDepositMain.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+            } else {
+                val amountLabel = if (activeMenuIndex == 2) "SALDO RS" else "NOMINAL"
+                localAdapter.submitList(filtered, amountLabel)
             }
-
-            localAdapter.submitList(filtered, amountLabel)
 
             val parsed = localParsedMap[activeMenuIndex]
             val unitLabel = when (activeMenuIndex) {
                 2 -> "RS"
-                3 -> "Depo"
+                3 -> "Depo Masuk"
                 4 -> "Pengirim"
                 else -> "Data"
             }
@@ -703,17 +747,13 @@ class MainActivity : AppCompatActivity() {
             <b>Cek Jadwal Tagihan</b><br/>
             Versi: <b>v${BuildConfig.VERSION_NAME}</b> (Build #${BuildConfig.VERSION_CODE})<br/><br/>
             <b>Tentang Aplikasi:</b><br/>
-            Aplikasi pemantau jadwal penagihan &amp; belum tuntas dari tautan publik OneDrive, dilengkapi import Excel lokal untuk Data All RS, Histori Deposit, dan Daftar No. Pengirim (WA &amp; Telegram).<br/><br/>
+            Aplikasi pemantau jadwal penagihan &amp; monitoring RS belum bayar, dilengkapi catatan follow-up, rekap follow-up WA, serta import Excel lokal untuk Data All RS, Histori Deposit Masuk, dan No. Pengirim.<br/><br/>
             <b>Riwayat Versi (Changelog):</b><br/><br/>
-            <b>• v1.5.x (Terbaru)</b><br/>
-            - <b>Popup Detail ID:</b> Ketuk kartu/ID di menu mana pun untuk melihat ringkasan saldo/limit, daftar pengirim WA &amp; Tele, serta riwayat mutasi deposit.<br/>
-            - <b>Dukungan Semua Pengirim (WA &amp; Tele):</b> Menampilkan seluruh pengirim dengan filter cepat <i>Semua</i>, <i>WA</i>, dan <i>Tele</i>, serta tombol <b>Chat WA</b> khusus nomor WhatsApp.<br/>
-            - <b>Pencarian Akurat &amp; Format Tanggal:</b> Pencarian pada Data All RS, Histori Depo, dan No. Pengirim hanya mencocokkan ID/Nama (tanpa Upline), serta konversi otomatis format tanggal <i>Aktif Terakhir</i>.<br/>
-            - Tampilan lebih bersih tanpa dropdown sheet pada tab lokal dan ikon aplikasi resmi.<br/><br/>
-            <b>• v1.4.x</b><br/>
-            - Navigasi bawah 5 menu (Jadwal, Belum Tuntas, Data All RS, Histori Depo, No. Pengirim) dan import Excel lokal.<br/><br/>
-            <b>• v1.3.x – v1.0.0</b><br/>
-            - Pemisahan tabel Jadwal &amp; Belum Tuntas, filter Sales/Penjab, dukungan link OneDrive baru tanpa login, dan mode offline cache.
+            <b>• v1.6.x (Terbaru)</b><br/>
+            - <b>Catatan Follow-Up &amp; Rekap Follow-Up:</b> Ketuk ID RS untuk mencatat hasil telp/chat/janji bayar dan memasukkan akun ke daftar <b>Rekap</b> yang siap disalin ke WhatsApp.<br/>
+            - <b>Tabel Histori Deposit Masuk:</b> Tampilan tabel 4 kolom (<i>Tanggal, Jumlah, Saldo Akhir, Keterangan</i>) dan filter otomatis hanya menampilkan deposit masuk.<br/><br/>
+            <b>• v1.5.x</b><br/>
+            - Popup detail ID lintas tab, dukungan semua pengirim WA &amp; Tele, pencarian khusus ID/Nama, konversi tanggal otomatis, dan ikon aplikasi resmi.
         """.trimIndent()
 
         val padding = (18 * resources.displayMetrics.density).toInt()
