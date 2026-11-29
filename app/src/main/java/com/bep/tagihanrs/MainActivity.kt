@@ -26,6 +26,7 @@ import com.bep.tagihanrs.model.LocalParsedSheet
 import com.bep.tagihanrs.model.ParsedReport
 import com.bep.tagihanrs.model.SheetInfo
 import com.bep.tagihanrs.model.TagihanItem
+import com.bep.tagihanrs.ui.DetailBottomSheet
 import com.bep.tagihanrs.ui.LocalExcelAdapter
 import com.bep.tagihanrs.ui.TagihanAdapter
 import com.bep.tagihanrs.util.LocalXlsxParser
@@ -46,9 +47,10 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private val tagihanAdapter = TagihanAdapter()
-    private val localAdapter = LocalExcelAdapter()
     private val numberFormat = NumberFormat.getNumberInstance(Locale("in", "ID"))
+
+    private lateinit var tagihanAdapter: TagihanAdapter
+    private lateinit var localAdapter: LocalExcelAdapter
 
     // 0 = Jadwal (OneDrive), 1 = Belum Tuntas (OneDrive), 2 = Data All RS, 3 = Histori Depo, 4 = No. Pengirim
     private var activeMenuIndex: Int = 0
@@ -60,13 +62,11 @@ class MainActivity : AppCompatActivity() {
     private var rawTotalTagihan: Long = 0L
 
     // State Excel Lokal (per menu 2, 3, 4)
-    private val localSheetsMap = mutableMapOf<Int, List<SheetInfo>>()
     private val localParsedMap = mutableMapOf<Int, LocalParsedSheet>()
     private var currentLocalItems: List<LocalExcelItem> = emptyList()
 
     private var penjabOptions: List<String> = listOf("Semua Sales")
     private var ignoreSheetSelection = false
-    private var ignoreLocalSheetSelection = false
     private var ignorePenjabSelection = false
 
     private val prefs by lazy { getSharedPreferences("cek_jadwal_tagihan_prefs", Context.MODE_PRIVATE) }
@@ -92,8 +92,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerView() {
+        tagihanAdapter = TagihanAdapter { item ->
+            openDetailForId(
+                targetId = item.id,
+                fallbackName = item.namaToko,
+                fallbackUpline = item.upline,
+                fallbackPenjab = item.penjab,
+                tagihanItem = item
+            )
+        }
+
+        localAdapter = LocalExcelAdapter { item ->
+            val matchedTagihan = findTagihanById(item.id)
+            openDetailForId(
+                targetId = item.id,
+                fallbackName = item.nama,
+                fallbackUpline = item.upline,
+                fallbackPenjab = item.penjab,
+                tagihanItem = matchedTagihan
+            )
+        }
+
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = tagihanAdapter
+    }
+
+    private fun findTagihanById(id: String): TagihanItem? {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return null
+        val report = currentReport ?: return null
+        return report.jadwalItems.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+            ?: report.belumTuntasItems.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+    }
+
+    private fun openDetailForId(
+        targetId: String,
+        fallbackName: String,
+        fallbackUpline: String,
+        fallbackPenjab: String,
+        tagihanItem: TagihanItem?
+    ) {
+        DetailBottomSheet.show(
+            context = this,
+            targetId = targetId,
+            fallbackName = fallbackName,
+            fallbackUpline = fallbackUpline,
+            fallbackPenjab = fallbackPenjab,
+            tagihanItem = tagihanItem,
+            allRsItems = localParsedMap[2]?.items.orEmpty(),
+            depoItems = localParsedMap[3]?.items.orEmpty(),
+            pengirimItems = localParsedMap[4]?.items.orEmpty()
+        )
     }
 
     private fun setupListeners() {
@@ -136,7 +185,6 @@ class MainActivity : AppCompatActivity() {
                 }
             } else {
                 binding.swipeRefresh.isRefreshing = false
-                Toast.makeText(this, "Gunakan tombol Import Excel untuk memperbarui data ini", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -178,21 +226,6 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        binding.spinnerLocalSheet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (ignoreLocalSheetSelection) {
-                    ignoreLocalSheetSelection = false
-                    return
-                }
-                val menuIdx = activeMenuIndex
-                val selectedSheet = localSheetsMap[menuIdx]?.getOrNull(position) ?: return
-                prefs.edit().putString("local_sheet_$menuIdx", selectedSheet.name).apply()
-                loadLocalSheetFromCache(menuIdx, selectedSheet)
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
-
         binding.spinnerPenjab.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (ignorePenjabSelection) {
@@ -227,10 +260,40 @@ class MainActivity : AppCompatActivity() {
             binding.tvLastSync.text = "Mode Offline Cache • Terakhir update: $lastSync"
             parseOneDriveSheets(selectLastSheet = false)
         }
+
+        // Muat data Excel lokal (All RS, Histori Depo, No. Pengirim) di latar belakang
+        // agar langsung tersedia saat ID diketuk di menu mana pun
+        for (menuIdx in 2..4) {
+            preloadLocalExcel(menuIdx)
+        }
     }
 
     private fun getLocalExcelFile(menuIndex: Int): File {
         return File(filesDir, "local_excel_$menuIndex.xlsx")
+    }
+
+    private fun preloadLocalExcel(menuIndex: Int) {
+        val file = getLocalExcelFile(menuIndex)
+        if (!file.exists()) return
+
+        lifecycleScope.launch {
+            try {
+                val parsed = withContext(Dispatchers.IO) {
+                    val sheets = LocalXlsxParser.getSheets(file)
+                    if (sheets.isEmpty()) return@withContext null
+                    val bestIdx = findBestSheetIndex(sheets, menuIndex)
+                    LocalXlsxParser.parseSheet(file, sheets[bestIdx], menuIndex)
+                }
+                if (parsed != null) {
+                    localParsedMap[menuIndex] = parsed
+                    if (activeMenuIndex == menuIndex) {
+                        refreshLocalExcelDisplay(menuIndex)
+                    }
+                }
+            } catch (_: Exception) {
+                // Abaikan jika file lama rusak; akan diperbarui saat user impor ulang
+            }
+        }
     }
 
     private fun switchMenuView() {
@@ -240,13 +303,18 @@ class MainActivity : AppCompatActivity() {
         binding.layoutLocalControls.visibility = if (isOneDriveMode) View.GONE else View.VISIBLE
         binding.swipeRefresh.isEnabled = isOneDriveMode
 
+        // Reset pilihan chip ke "Semua" saat berpindah menu
+        binding.chipAll.isChecked = true
+
         if (isOneDriveMode) {
             binding.recyclerView.adapter = tagihanAdapter
             binding.scrollChips.visibility = View.VISIBLE
             binding.chipSus.visibility = if (activeMenuIndex == 0) View.VISIBLE else View.GONE
-            if (activeMenuIndex == 1 && binding.chipGroupFilter.checkedChipId == R.id.chipSus) {
-                binding.chipAll.isChecked = true
-            }
+            binding.chipNote.visibility = View.VISIBLE
+            binding.chipLimitZero.visibility = View.VISIBLE
+            binding.chipSenderWa.visibility = View.GONE
+            binding.chipSenderTele.visibility = View.GONE
+            binding.etSearch.hint = "Cari ID, Nama Toko, atau Sales..."
 
             val lastSync = prefs.getString("last_sync_time", "-").orEmpty()
             binding.tvLastSync.text = if (cachedOneDriveFile.exists()) {
@@ -257,7 +325,22 @@ class MainActivity : AppCompatActivity() {
             refreshOneDriveDisplay()
         } else {
             binding.recyclerView.adapter = localAdapter
-            binding.scrollChips.visibility = View.GONE
+            binding.chipSus.visibility = View.GONE
+            binding.chipNote.visibility = View.GONE
+            binding.chipLimitZero.visibility = View.GONE
+
+            if (activeMenuIndex == 4) {
+                binding.scrollChips.visibility = View.VISIBLE
+                binding.chipSenderWa.visibility = View.VISIBLE
+                binding.chipSenderTele.visibility = View.VISIBLE
+                binding.etSearch.hint = "Cari ID, Nama, atau Nomor..."
+            } else {
+                binding.scrollChips.visibility = View.GONE
+                binding.chipSenderWa.visibility = View.GONE
+                binding.chipSenderTele.visibility = View.GONE
+                binding.etSearch.hint = "Cari ID atau Nama..."
+            }
+
             refreshLocalExcelDisplay(activeMenuIndex)
         }
     }
@@ -397,12 +480,19 @@ class MainActivity : AppCompatActivity() {
                 val fileName = getFileNameFromUri(uri)
                 val destFile = getLocalExcelFile(menuIndex)
 
-                withContext(Dispatchers.IO) {
+                val parsed = withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(destFile).use { output ->
                             input.copyTo(output)
                         }
                     } ?: throw IllegalStateException("Tidak dapat membuka file Excel yang dipilih.")
+
+                    val sheets = LocalXlsxParser.getSheets(destFile)
+                    if (sheets.isEmpty()) {
+                        throw IllegalStateException("File Excel tidak memiliki sheet yang terbaca.")
+                    }
+                    val bestIdx = findBestSheetIndex(sheets, menuIndex)
+                    LocalXlsxParser.parseSheet(destFile, sheets[bestIdx], menuIndex)
                 }
 
                 val nowStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
@@ -411,11 +501,9 @@ class MainActivity : AppCompatActivity() {
                     .putString("local_import_time_$menuIndex", nowStr)
                     .apply()
 
-                localSheetsMap.remove(menuIndex)
-                localParsedMap.remove(menuIndex)
-
+                localParsedMap[menuIndex] = parsed
                 refreshLocalExcelDisplay(menuIndex)
-                Toast.makeText(this@MainActivity, "Berhasil impor $fileName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Berhasil impor $fileName (${parsed.items.size} data)", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Gagal impor Excel: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -431,9 +519,9 @@ class MainActivity : AppCompatActivity() {
             else -> "DATA EXCEL"
         }
 
-        if (!file.exists()) {
+        val parsed = localParsedMap[menuIndex]
+        if (!file.exists() || parsed == null) {
             binding.tvLocalFileInfo.text = "Belum ada file Excel diimpor"
-            binding.spinnerLocalSheet.adapter = null
             binding.tvReportTitle.text = defaultTitle
             binding.tvTotalTagihan.text = "Rp 0"
             binding.tvTotalToko.text = "0 Data"
@@ -449,44 +537,17 @@ class MainActivity : AppCompatActivity() {
         binding.tvLocalFileInfo.text = "$fileName\nImpor: $importTime"
         binding.tvLastSync.text = "Sumber: Excel Lokal ($fileName)"
 
-        lifecycleScope.launch {
-            try {
-                val sheets = localSheetsMap[menuIndex] ?: withContext(Dispatchers.IO) {
-                    LocalXlsxParser.getSheets(file)
-                }.also { localSheetsMap[menuIndex] = it }
-
-                val spinnerAdapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_item,
-                    sheets.map { it.name }
-                ).apply {
-                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                }
-
-                ignoreLocalSheetSelection = true
-                binding.spinnerLocalSheet.adapter = spinnerAdapter
-
-                if (sheets.isNotEmpty()) {
-                    val savedSheet = prefs.getString("local_sheet_$menuIndex", null)
-                    val targetIndex = sheets.indexOfFirst { it.name == savedSheet }
-                        .let { if (it >= 0) it else findBestSheetIndex(sheets, menuIndex) }
-
-                    val targetSheet = sheets[targetIndex]
-                    prefs.edit().putString("local_sheet_$menuIndex", targetSheet.name).apply()
-                    binding.spinnerLocalSheet.setSelection(targetIndex, false)
-                    loadLocalSheetFromCache(menuIndex, targetSheet)
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "Gagal membaca file Excel: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
+        binding.tvReportTitle.text = parsed.title
+        currentLocalItems = parsed.items
+        updatePenjabSpinner(parsed.items.map { it.penjab })
+        applyFilter()
     }
 
     private fun findBestSheetIndex(sheets: List<SheetInfo>, menuIndex: Int): Int {
         val keywords = when (menuIndex) {
-            2 -> listOf("ALL RS", "ALL", "RESELLER", "RS", "DATA")
-            3 -> listOf("DEPO", "DEPOSIT", "HISTORI", "MUTASI", "TIKET")
-            4 -> listOf("PENGIRIM", "TELP", "HP", "NOMOR", "SENDER")
+            2 -> listOf("MASTER RS", "ALL RS", "MASTER", "ALL", "RESELLER", "RS", "DATA")
+            3 -> listOf("DEPO", "DEPOSIT", "HISTORI", "MUTASI", "TIKET", "TOPUP")
+            4 -> listOf("PENGIRIM", "TELP", "HP", "NOMOR", "SENDER", "KONTAK")
             else -> emptyList()
         }
         for (kw in keywords) {
@@ -494,29 +555,6 @@ class MainActivity : AppCompatActivity() {
             if (idx >= 0) return idx
         }
         return 0
-    }
-
-    private fun loadLocalSheetFromCache(menuIndex: Int, sheet: SheetInfo) {
-        val file = getLocalExcelFile(menuIndex)
-        if (!file.exists()) return
-
-        lifecycleScope.launch {
-            try {
-                val parsed = withContext(Dispatchers.IO) {
-                    LocalXlsxParser.parseSheet(file, sheet, menuIndex)
-                }
-                localParsedMap[menuIndex] = parsed
-
-                if (activeMenuIndex == menuIndex) {
-                    binding.tvReportTitle.text = parsed.title
-                    currentLocalItems = parsed.items
-                    updatePenjabSpinner(parsed.items.map { it.penjab })
-                    applyFilter()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "Gagal memproses sheet: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
     }
 
     private fun getFileNameFromUri(uri: Uri): String {
@@ -544,7 +582,6 @@ class MainActivity : AppCompatActivity() {
             .distinct()
             .sorted()
 
-        // Sembunyikan dropdown sales jika sheet yang diimpor memang tidak memiliki kolom sales
         binding.layoutPenjabSpinner.visibility = if (distinctSales.isEmpty()) View.GONE else View.VISIBLE
 
         penjabOptions = listOf("Semua Sales") + distinctSales
@@ -566,6 +603,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyFilter() {
         val query = binding.etSearch.text.toString().trim().lowercase()
+        val checkedChipId = binding.chipGroupFilter.checkedChipId
         val selectedPenjabPos = binding.spinnerPenjab.selectedItemPosition
         val selectedPenjab = if (binding.layoutPenjabSpinner.visibility == View.VISIBLE && selectedPenjabPos > 0) {
             penjabOptions.getOrNull(selectedPenjabPos)
@@ -574,7 +612,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (activeMenuIndex in 0..1) {
-            val checkedChipId = binding.chipGroupFilter.checkedChipId
             val filtered = allTagihanItems.filter { item ->
                 val matchPenjab = selectedPenjab == null ||
                     item.penjab.trim().equals(selectedPenjab, ignoreCase = true)
@@ -612,9 +649,20 @@ class MainActivity : AppCompatActivity() {
                 val matchPenjab = selectedPenjab == null ||
                     item.penjab.trim().equals(selectedPenjab, ignoreCase = true)
 
+                // Hanya mencocokkan ID atau Nama (serta kontak khusus tab No. Pengirim), tanpa Upline
                 val matchQuery = query.isEmpty() || item.searchBlob.contains(query)
 
-                matchPenjab && matchQuery
+                val matchChip = if (activeMenuIndex == 4) {
+                    when (checkedChipId) {
+                        R.id.chipSenderWa -> item.senderType == "WA"
+                        R.id.chipSenderTele -> item.senderType == "TELE"
+                        else -> true
+                    }
+                } else {
+                    true
+                }
+
+                matchPenjab && matchQuery && matchChip
             }
 
             val amountLabel = when (activeMenuIndex) {
@@ -629,7 +677,7 @@ class MainActivity : AppCompatActivity() {
             val unitLabel = when (activeMenuIndex) {
                 2 -> "RS"
                 3 -> "Depo"
-                4 -> "Nomor"
+                4 -> "Pengirim"
                 else -> "Data"
             }
 
@@ -655,18 +703,17 @@ class MainActivity : AppCompatActivity() {
             <b>Cek Jadwal Tagihan</b><br/>
             Versi: <b>v${BuildConfig.VERSION_NAME}</b> (Build #${BuildConfig.VERSION_CODE})<br/><br/>
             <b>Tentang Aplikasi:</b><br/>
-            Aplikasi pemantau jadwal penagihan &amp; belum tuntas dari tautan publik OneDrive, dilengkapi menu import Excel lokal untuk Data All RS, Histori Deposit, dan Daftar No. Telp / Pengirim.<br/><br/>
+            Aplikasi pemantau jadwal penagihan &amp; belum tuntas dari tautan publik OneDrive, dilengkapi import Excel lokal untuk Data All RS, Histori Deposit, dan Daftar No. Pengirim (WA &amp; Telegram).<br/><br/>
             <b>Riwayat Versi (Changelog):</b><br/><br/>
-            <b>• v1.4.x (Terbaru)</b><br/>
-            - Navigasi bawah (Bottom Navigation) dengan 5 menu: <b>Jadwal</b>, <b>Belum Tuntas</b>, <b>Data All RS</b>, <b>Histori Depo</b>, dan <b>No. Pengirim</b>.<br/>
-            - Fitur <b>Import Excel (.xlsx) Lokal</b> terpisah dari OneDrive untuk menu Data All RS, Histori Depo, dan No. Pengirim.<br/>
-            - Tombol cepat <b>Salin</b> dan <b>Chat WA</b> langsung pada nomor telepon/pengirim.<br/><br/>
-            <b>• v1.3.x</b><br/>
-            - Pemisahan tab <b>Jadwal</b> dan <b>Belum Tuntas</b> dari sheet OneDrive.<br/><br/>
-            <b>• v1.2.x</b><br/>
-            - Pembacaan multi-tabel sales, filter Sales/Penjab, dan menu Info versi.<br/><br/>
-            <b>• v1.1.x &amp; v1.0.0</b><br/>
-            - Dukungan link OneDrive format baru tanpa login, auto-increment build, riwayat link, dan mode offline cache.
+            <b>• v1.5.x (Terbaru)</b><br/>
+            - <b>Popup Detail ID:</b> Ketuk kartu/ID di menu mana pun untuk melihat ringkasan saldo/limit, daftar pengirim WA &amp; Tele, serta riwayat mutasi deposit.<br/>
+            - <b>Dukungan Semua Pengirim (WA &amp; Tele):</b> Menampilkan seluruh pengirim dengan filter cepat <i>Semua</i>, <i>WA</i>, dan <i>Tele</i>, serta tombol <b>Chat WA</b> khusus nomor WhatsApp.<br/>
+            - <b>Pencarian Akurat &amp; Format Tanggal:</b> Pencarian pada Data All RS, Histori Depo, dan No. Pengirim hanya mencocokkan ID/Nama (tanpa Upline), serta konversi otomatis format tanggal <i>Aktif Terakhir</i>.<br/>
+            - Tampilan lebih bersih tanpa dropdown sheet pada tab lokal dan ikon aplikasi resmi.<br/><br/>
+            <b>• v1.4.x</b><br/>
+            - Navigasi bawah 5 menu (Jadwal, Belum Tuntas, Data All RS, Histori Depo, No. Pengirim) dan import Excel lokal.<br/><br/>
+            <b>• v1.3.x – v1.0.0</b><br/>
+            - Pemisahan tabel Jadwal &amp; Belum Tuntas, filter Sales/Penjab, dukungan link OneDrive baru tanpa login, dan mode offline cache.
         """.trimIndent()
 
         val padding = (18 * resources.displayMetrics.density).toInt()
