@@ -53,7 +53,6 @@ object LocalXlsxParser {
             return LocalParsedSheet(sheet.name, emptyList(), 0L, false)
         }
 
-        // Cari baris header dalam 12 baris pertama
         val headerRowIndex = findHeaderRowIndex(rows)
         val headerRow = rows[headerRowIndex]
 
@@ -62,20 +61,22 @@ object LocalXlsxParser {
             headerRow[col].orEmpty().trim().ifBlank { "Kolom ${col + 1}" }
         }
 
-        // Deteksi indeks kolom utama berdasarkan nama header
         val idxNo = findColumnIndex(headers, listOf("NO", "NO.", "URUT"))
         val idxId = findColumnIndex(headers, listOf("ID", "KODE", "ID RS", "KODE RS", "ID RESELLER", "KODE RESELLER", "MEMBER"))
         val idxNama = findColumnIndex(headers, listOf("NAMA TOKO", "NAMA RS", "NAMA RESELLER", "RESELLER", "NAMA", "OUTLET", "MITRA"))
         val idxUpline = findColumnIndex(headers, listOf("UPLINE", "KODE UPLINE", "DEALER", "MD", "INDUK"))
         val idxPenjab = findColumnIndex(headers, listOf("PENJAB", "SALES", "MARKETING", "CANVASER", "ADMIN"))
         val idxPhone = findColumnIndex(headers, listOf("NO TELP", "NO. TELP", "TELP", "NO HP", "NO. HP", "HP", "PENGIRIM", "NO PENGIRIM", "SENDER", "TUJUAN", "MSISDN", "WHATSAPP", "WA", "NOMOR"))
-        val idxStatus = findColumnIndex(headers, listOf("STATUS", "SUS", "SUSPEND", "AKTIF", "KET", "KETERANGAN", "BANK", "TIPE", "JENIS"))
-        val idxTanggal = findColumnIndex(headers, listOf("TANGGAL", "TGL", "WAKTU", "JAM", "AKTIVITAS", "UPDATE", "CREATED"))
-        val idxNominal = findColumnIndex(headers, listOf("SALDO", "NOMINAL", "JUMLAH", "DEPOSIT", "DEPO", "KREDIT", "NILAI", "TOTAL"))
+        val idxStatus = findColumnIndex(headers, listOf("SUS", "SUSPEND", "STATUS", "TIPE", "JENIS", "AKTIF", "BANK"))
+        val idxJadwal = findColumnIndex(headers, listOf("KETERANGAN / JADWAL", "JADWAL", "KETERANGAN", "KET"))
+        val idxLimit = findColumnIndex(headers, listOf("LIMIT SALDO", "LIMIT", "PLAFON"))
+        val idxTanggal = findColumnIndex(headers, listOf("AKTIF TERAKHIR", "TANGGAL", "TGL", "WAKTU", "JAM", "AKTIVITAS", "UPDATE", "CREATED", "LAST"))
+        val idxNominal = findColumnIndex(headers, listOf("SALDO", "SALDO RS", "NOMINAL", "JUMLAH", "DEPOSIT", "DEPO", "KREDIT", "NILAI", "TOTAL"))
 
-        val mappedIndices = setOf(idxNo, idxId, idxNama, idxUpline, idxPenjab, idxPhone, idxStatus, idxTanggal, idxNominal)
-            .filter { it >= 0 }
-            .toSet()
+        val mappedIndices = setOf(
+            idxNo, idxId, idxNama, idxUpline, idxPenjab,
+            idxPhone, idxStatus, idxJadwal, idxLimit, idxTanggal, idxNominal
+        ).filter { it >= 0 }.toSet()
 
         val items = mutableListOf<LocalExcelItem>()
         val numberFormat = NumberFormat.getNumberInstance(Locale("in", "ID"))
@@ -84,7 +85,6 @@ object LocalXlsxParser {
             val row = rows[r]
             if (row.values.all { it.isBlank() }) continue
 
-            // Lewati baris total di bagian paling bawah tabel
             val isSummaryRow = row.values.any {
                 it.equals("TOTAL", ignoreCase = true) ||
                     it.contains("TOTAL SALDO", ignoreCase = true) ||
@@ -100,13 +100,17 @@ object LocalXlsxParser {
             val penjabVal = getCell(row, idxPenjab)
             var phoneVal = formatPhoneCell(getCell(row, idxPhone))
             val statusVal = getCell(row, idxStatus)
+            val jadwalVal = getCell(row, idxJadwal)
             val tanggalVal = formatDateCell(getCell(row, idxTanggal))
+
+            val limitRaw = getCell(row, idxLimit)
+            val hasLimit = idxLimit >= 0 && limitRaw.isNotBlank() && parseNumberOrNull(limitRaw) != null
+            val limitVal = if (hasLimit) parseNumberOrNull(limitRaw) ?: 0L else 0L
 
             val nominalRaw = getCell(row, idxNominal)
             val hasNominal = idxNominal >= 0 && nominalRaw.isNotBlank() && parseNumberOrNull(nominalRaw) != null
             val nominalVal = if (hasNominal) parseNumberOrNull(nominalRaw) ?: 0L else 0L
 
-            // Jika kolom nama tidak terdeteksi secara spesifik, ambil kolom teks non-angka pertama
             if (namaVal.isBlank()) {
                 namaVal = (0..maxCol).firstNotNullOfOrNull { col ->
                     if (col == idxNo || col == idxId || col == idxPhone || col == idxNominal) null
@@ -114,15 +118,16 @@ object LocalXlsxParser {
                 }.orEmpty()
             }
 
-            // Pada menu No. Pengirim, jika kolom HP belum terdeteksi, cari sel yang menyerupai nomor HP (08... / 628...)
-            if (phoneVal.isBlank()) {
+            if (phoneVal.isBlank() && menuType == 4) {
                 phoneVal = (0..maxCol).firstNotNullOfOrNull { col ->
-                    val raw = formatPhoneCell(getCell(row, col))
-                    if (looksLikePhoneNumber(raw)) raw else null
+                    if (col == idxNo || col == idxId || col == idxNominal) null
+                    else {
+                        val raw = formatPhoneCell(getCell(row, col))
+                        if (looksLikeSenderContact(raw)) raw else null
+                    }
                 }.orEmpty()
             }
 
-            // Kumpulkan kolom tambahan lainnya agar seluruh informasi di Excel tetap terlihat
             val extras = mutableListOf<LocalColumnValue>()
             for (col in 0..maxCol) {
                 if (col in mappedIndices) continue
@@ -137,7 +142,14 @@ object LocalXlsxParser {
                 continue
             }
 
-            val allRowTexts = (0..maxCol).joinToString(" ") { getCell(row, it) }.lowercase()
+            val detectedSenderType = detectSenderType(statusVal, phoneVal)
+
+            // Pencarian khusus ID atau Nama (dan nomor pengirim khusus tab No. Pengirim), tanpa Upline
+            val searchTarget = if (menuType == 4) {
+                "$idVal $namaVal $phoneVal".lowercase()
+            } else {
+                "$idVal $namaVal".lowercase()
+            }
 
             items.add(
                 LocalExcelItem(
@@ -147,12 +159,16 @@ object LocalXlsxParser {
                     upline = uplineVal,
                     penjab = penjabVal,
                     phone = phoneVal,
+                    senderType = detectedSenderType,
                     status = statusVal,
+                    jadwal = jadwalVal,
+                    limit = limitVal,
+                    hasLimit = hasLimit,
                     tanggal = tanggalVal,
                     nominal = nominalVal,
                     hasNominal = hasNominal,
                     extraDetails = extras,
-                    searchBlob = allRowTexts
+                    searchBlob = searchTarget
                 )
             )
         }
@@ -173,6 +189,23 @@ object LocalXlsxParser {
             totalNominal = totalNominal,
             hasNominalData = anyNominal
         )
+    }
+
+    private fun detectSenderType(statusVal: String, contactVal: String): String {
+        val upperStatus = statusVal.trim().uppercase()
+        val cleanContact = contactVal.trim()
+
+        if (upperStatus == "WA" || upperStatus.contains("WHATSAPP")) return "WA"
+        if (upperStatus == "TELE" || upperStatus.contains("TELEGRAM") || upperStatus == "TG") return "TELE"
+
+        val digits = cleanContact.filter { it.isDigit() }
+        if (digits.startsWith("08") || digits.startsWith("628")) {
+            return "WA"
+        }
+        if (cleanContact.startsWith("@") || (digits.length in 7..12 && digits == cleanContact)) {
+            return "TELE"
+        }
+        return "LAINNYA"
     }
 
     private fun findHeaderRowIndex(rows: List<RowData>): Int {
@@ -202,12 +235,10 @@ object LocalXlsxParser {
     }
 
     private fun findColumnIndex(headers: List<String>, candidates: List<String>): Int {
-        // Prioritas 1: kecocokan persis
         for (candidate in candidates) {
             val exact = headers.indexOfFirst { it.equals(candidate, ignoreCase = true) }
             if (exact >= 0) return exact
         }
-        // Prioritas 2: mengandung kata kunci
         for (candidate in candidates) {
             if (candidate.length < 3) continue
             val partial = headers.indexOfFirst { it.contains(candidate, ignoreCase = true) }
@@ -223,7 +254,6 @@ object LocalXlsxParser {
     private fun formatPhoneCell(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
-        // Jika Excel menyimpan nomor HP sebagai angka scientific/desimal (misal 6.28123456789E12)
         if (trimmed.contains("E+", ignoreCase = true) || trimmed.endsWith(".0")) {
             val asLong = trimmed.toDoubleOrNull()?.roundToLong()
             if (asLong != null) {
@@ -237,9 +267,10 @@ object LocalXlsxParser {
         return trimmed
     }
 
-    private fun looksLikePhoneNumber(text: String): Boolean {
+    private fun looksLikeSenderContact(text: String): Boolean {
+        if (text.startsWith("@") && text.length >= 4) return true
         val digits = text.filter { it.isDigit() }
-        return digits.length in 9..15 && (digits.startsWith("08") || digits.startsWith("628") || digits.startsWith("02"))
+        return digits.length in 7..15
     }
 
     private fun formatDateCell(raw: String): String {
@@ -259,10 +290,17 @@ object LocalXlsxParser {
 
     private fun formatExtraValue(header: String, raw: String, nf: NumberFormat): String {
         val upperHeader = header.uppercase()
-        if (upperHeader.contains("TGL") || upperHeader.contains("TANGGAL") || upperHeader.contains("WAKTU")) {
+        if (upperHeader.contains("TGL") ||
+            upperHeader.contains("TANGGAL") ||
+            upperHeader.contains("WAKTU") ||
+            upperHeader.contains("AKTIF") ||
+            upperHeader.contains("TERAKHIR") ||
+            upperHeader.contains("AKTIVITAS") ||
+            upperHeader.contains("UPDATE")
+        ) {
             return formatDateCell(raw)
         }
-        if (upperHeader.contains("HP") || upperHeader.contains("TELP") || upperHeader.contains("PENGIRIM") || upperHeader.contains("ID")) {
+        if (upperHeader.contains("HP") || upperHeader.contains("TELP") || upperHeader.contains("PENGIRIM")) {
             return formatPhoneCell(raw)
         }
         val num = parseNumberOrNull(raw)
