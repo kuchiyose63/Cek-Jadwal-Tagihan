@@ -1,5 +1,6 @@
 package com.bep.tagihanrs.ui
 
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,7 +10,9 @@ import com.bep.tagihanrs.model.TagihanItem
 import java.text.NumberFormat
 import java.util.Locale
 
-class TagihanAdapter : RecyclerView.Adapter<TagihanAdapter.ViewHolder>() {
+class TagihanAdapter(
+    private val onItemClick: (TagihanItem) -> Unit
+) : RecyclerView.Adapter<TagihanAdapter.ViewHolder>() {
 
     private var items: List<TagihanItem> = emptyList()
     private val numberFormat = NumberFormat.getNumberInstance(Locale("in", "ID"))
@@ -35,12 +38,16 @@ class TagihanAdapter : RecyclerView.Adapter<TagihanAdapter.ViewHolder>() {
 
         fun bind(item: TagihanItem) {
             binding.tvNo.text = "#${item.no}"
-            binding.tvNamaToko.text = item.namaToko
-            binding.tvBadgeSus.visibility = if (item.isSuspended) View.VISIBLE else View.GONE
+            binding.tvNamaToko.text = item.namaToko.ifBlank { item.id }
+            binding.tvSuspendBadge.visibility = if (item.isSuspended) View.VISIBLE else View.GONE
 
-            binding.tvIdUpline.text = "ID: ${item.id}  •  Upline: ${item.upline}  •  Penjab: ${item.penjab}"
-            binding.tvJadwalKode.text = "Jadwal: ${item.jadwalKode}"
+            val subParts = mutableListOf<String>()
+            if (item.id.isNotBlank()) subParts.add("ID: ${item.id}")
+            if (item.upline.isNotBlank()) subParts.add("Upline: ${item.upline}")
+            if (item.penjab.isNotBlank() && item.penjab != "-") subParts.add("Penjab: ${item.penjab}")
+            binding.tvInfoSub.text = subParts.joinToString(" • ")
 
+            binding.tvJadwalKode.text = "Jadwal: ${item.jadwalKode.ifBlank { "-" }}"
             if (item.jadwalCatatan.isNotBlank()) {
                 binding.tvJadwalCatatan.visibility = View.VISIBLE
                 binding.tvJadwalCatatan.text = item.jadwalCatatan
@@ -48,13 +55,17 @@ class TagihanAdapter : RecyclerView.Adapter<TagihanAdapter.ViewHolder>() {
                 binding.tvJadwalCatatan.visibility = View.GONE
             }
 
-            binding.tvSaldo.text = formatRupiah(item.saldo)
-            binding.tvLimit.text = "Limit: ${formatRupiah(item.limit)}"
-            binding.tvAktivitas.text = "Aktivitas: ${item.aktivitasTerakhir.ifBlank { "-" }}"
-        }
+            binding.tvSaldo.text = numberFormat.format(item.saldo)
+            binding.tvSaldo.setTextColor(
+                if (item.saldo < 0) Color.parseColor("#DC2626") else Color.parseColor("#0F766E")
+            )
 
-        private fun formatRupiah(value: Long): String {
-            return numberFormat.format(value)
+            binding.tvLimit.text = "Limit: ${numberFormat.format(item.limit)}"
+            binding.tvAktivitas.text = item.aktivitasTerakhir
+
+            binding.root.setOnClickListener {
+                onItemClick(item)
+            }
         }
     }
 }
