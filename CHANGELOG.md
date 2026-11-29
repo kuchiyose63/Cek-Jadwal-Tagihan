@@ -2,11 +2,20 @@
 
 Semua perubahan penting pada aplikasi **Cek Jadwal Tagihan** dicatat dalam berkas ini.
 
+## [1.5.0] - 2026-11-29
+### Ditambahkan
+- **Popup Detail ID (Bottom Sheet):** Ketuk kartu atau ID di menu mana pun untuk melihat ringkasan saldo/limit, daftar nomor pengirim WA & Telegram, serta riwayat mutasi deposit untuk ID tersebut.
+- **Filter Tipe Pengirim (WA & Tele):** Menampilkan seluruh data pengirim dilengkapi filter cepat **Semua**, **WhatsApp (WA)**, dan **Telegram (Tele)**, serta tombol aksi yang menyesuaikan tipe pengirim.
+- **Ikon Aplikasi Resmi:** Penambahan Adaptive Icon berbasis vektor XML untuk layar utama Android.
+
+### Diperbaiki
+- **Pencarian Khusus ID & Nama:** Pencarian pada **Data All RS**, **Histori Depo**, dan **No. Pengirim** hanya mencocokkan ID atau Nama (tanpa ikut menyaring kolom Upline), disertai warna teks pencarian yang lebih kontras.
+- **Format Tanggal Aktif Terakhir:** Mengonversi angka serial Excel pada kolom *Aktif Terakhir* menjadi format `dd/MM/yyyy HH.mm`.
+- **Tampilan Header Tab Lokal:** Menyembunyikan dropdown pemilihan sheet pada tab **Data All RS**, **Histori Depo**, dan **No. Pengirim**.
+
 ## [1.4.0] - 2026-11-29
 ### Ditambahkan
-- **Navigasi Bawah 5 Menu:** Mengganti tab atas menjadi bilah navigasi bawah berisi menu **Jadwal**, **Belum Tuntas**, **Data All RS**, **Histori Depo**, dan **No. Pengirim**[span_5](start_span)[span_5](end_span).
-- **Import File Excel (`.xlsx`) Lokal:** Menambahkan pemilih file Excel lokal dan pemilih sheet terpisah untuk menu **Data All RS**, **Histori Depo**, dan **No. Pengirim**.
-- **Tombol Cepat Salin & Chat WA:** Mendeteksi nomor HP/pengirim secara otomatis dan menyediakan tombol **Salin** serta **Chat WA** pada setiap kartu.
+- **Navigasi Bawah 5 Menu & Import Excel Lokal:** Penambahan menu **Data All RS**, **Histori Depo**, dan **No. Pengirim** dengan impor berkas `.xlsx` lokal.
 
 ## [1.3.0] - 2026-11-29
 ### Ditambahkan
@@ -14,8 +23,7 @@ Semua perubahan penting pada aplikasi **Cek Jadwal Tagihan** dicatat dalam berka
 
 ## [1.2.0] - 2026-11-29
 ### Ditambahkan
-- **Menu Tentang & Riwayat Versi:** Tombol **Info** untuk melihat versi build dan daftar pembaruan.
-- **Filter Sales / Penjab & Otomatisasi Sheet Terakhir:** Menyaring data per sales dan otomatis memilih sheet paling akhir saat mengambil data OneDrive.
+- **Menu Tentang & Riwayat Versi, Filter Sales/Penjab, dan Otomatisasi Sheet Terakhir.**
 
 ## [1.1.0] & [1.0.0] - 2026-11-28
 ### Ditambahkan
