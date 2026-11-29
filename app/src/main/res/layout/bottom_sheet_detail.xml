@@ -62,11 +62,23 @@
             android:textColor="#475569"
             android:textSize="13sp" />
 
-        <!-- Tombol Aksi Cepat -->
+        <!-- Tombol Utama: Tambah ke Rekap Follow-Up -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnToggleRecap"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#0F766E"
+            android:text="+ Tambah ke Rekap Follow-Up"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <!-- Tombol Salin ID & Ringkasan -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
@@ -169,7 +181,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Deposit Terakhir:"
+                        android:text="Deposit Masuk Terakhir:"
                         android:textColor="#475569"
                         android:textSize="13sp" />
 
@@ -248,7 +260,59 @@
             android:layout_marginVertical="12dp"
             android:background="#E2E8F0" />
 
-        <!-- Bagian 1: Daftar Nomor Pengirim (WA & Tele) -->
+        <!-- Bagian 1: Catatan Hasil Follow-Up (Telp & Janji Bayar) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Catatan Hasil Follow-Up:"
+                android:textColor="#0F172A"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAddFollowUpNote"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="+ Input Catatan"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/containerFollowUpNotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/tvEmptyFollowUpNotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#F8FAFC"
+            android:padding="10dp"
+            android:text="Belum ada catatan telp / chat / janji bayar untuk akun ini."
+            android:textColor="#64748B"
+            android:textSize="12sp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="12dp"
+            android:background="#E2E8F0" />
+
+        <!-- Bagian 2: Daftar Nomor Pengirim (WA & Tele) -->
         <TextView
             android:id="@+id/tvContactSectionTitle"
             android:layout_width="match_parent"
@@ -282,22 +346,33 @@
             android:layout_marginVertical="12dp"
             android:background="#E2E8F0" />
 
-        <!-- Bagian 2: Riwayat Mutasi Deposit -->
+        <!-- Bagian 3: Tabel Riwayat Mutasi Deposit Masuk -->
         <TextView
             android:id="@+id/tvDepoSectionTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Riwayat Mutasi Deposit (0):"
+            android:text="Riwayat Mutasi Deposit Masuk (0):"
             android:textColor="#0F172A"
             android:textSize="14sp"
             android:textStyle="bold" />
 
-        <LinearLayout
-            android:id="@+id/containerDeposits"
+        <HorizontalScrollView
+            android:id="@+id/scrollDepositTable"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:orientation="vertical" />
+            android:background="#E2E8F0"
+            android:padding="1dp"
+            android:scrollbars="horizontal"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/tableDepositRows"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#FFFFFF"
+                android:orientation="vertical" />
+        </HorizontalScrollView>
 
         <TextView
             android:id="@+id/tvEmptyDeposits"
@@ -306,11 +381,11 @@
             android:layout_marginTop="4dp"
             android:background="#F8FAFC"
             android:padding="10dp"
-            android:text="Belum ada riwayat mutasi deposit untuk ID ini (impor Excel di menu Histori Depo)."
+            android:text="Belum ada riwayat mutasi deposit masuk untuk ID ini (impor Excel di menu Histori Depo)."
             android:textColor="#64748B"
             android:textSize="12sp" />
 
-        <!-- Bagian 3: Info Tambahan Master RS -->
+        <!-- Bagian 4: Info Tambahan Master RS -->
         <LinearLayout
             android:id="@+id/layoutMasterSection"
             android:layout_width="match_parent"
