@@ -2,6 +2,20 @@
 
 Semua perubahan penting pada aplikasi **Cek Jadwal Tagihan** dicatat dalam berkas ini.
 
+# Changelog — Cek Jadwal Tagihan
+
+Semua perubahan penting pada aplikasi **Cek Jadwal Tagihan** dicatat dalam berkas ini.
+
+## [1.6.0] - 2026-11-29
+### Ditambahkan
+- **Catatan Hasil Follow-Up per ID RS:** Tambahkan catatan hasil telp, chat WA, atau janji bayar langsung saat mengetuk kartu/ID RS (lengkap dengan pilihan catatan cepat dan pratinjau di kartu monitoring **Belum Tuntas**).
+- **Tombol & Dialog Rekap Follow-Up:** Masukkan RS ke daftar **Rekap** dari popup detail, lengkap dengan tombol **Chat WA**, **Salin Rekap WA**, dan **Bagikan**.
+- **Tabel Histori Deposit Masuk:** Format tabel 4 kolom (*Tanggal*, *Jumlah*, *Saldo Akhir*, *Keterangan*) di tab **Histori Depo** maupun di popup detail ID, dengan filter otomatis khusus mutasi deposit masuk.
+
+## [1.5.0] - 2026-11-29
+### Ditambahkan
+- Popup Detail ID lintas tab, filter pengirim **Semua / WA / Tele**, pencarian khusus ID & Nama, format tanggal otomatis, dan ikon aplikasi resmi.
+
 ## [1.5.0] - 2026-11-29
 ### Ditambahkan
 - **Popup Detail ID (Bottom Sheet):** Ketuk kartu atau ID di menu mana pun untuk melihat ringkasan saldo/limit, daftar nomor pengirim WA & Telegram, serta riwayat mutasi deposit untuk ID tersebut.
