@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_jadwal"
+        android:icon="@drawable/ic_nav_jadwal"
+        android:title="Jadwal" />
+
+    <item
+        android:id="@+id/nav_belum_tuntas"
+        android:icon="@drawable/ic_nav_belum_tuntas"
+        android:title="Belum Tuntas" />
+
+    <item
+        android:id="@+id/nav_all_rs"
+        android:icon="@drawable/ic_nav_all_rs"
+        android:title="Data All RS" />
+
+    <item
+        android:id="@+id/nav_histori_depo"
+        android:icon="@drawable/ic_nav_histori_depo"
+        android:title="Histori Depo" />
+
+    <item
+        android:id="@+id/nav_no_pengirim"
+        android:icon="@drawable/ic_nav_no_pengirim"
+        android:title="No. Pengirim" />
+</menu>
