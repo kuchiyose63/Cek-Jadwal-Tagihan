@@ -4,6 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
     app:cardBackgroundColor="#FFFFFF"
     app:cardCornerRadius="10dp"
     app:cardElevation="2dp">
@@ -14,7 +17,7 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Baris 1: Nomor, Judul Utama, Badge Status -->
+        <!-- Baris 1: Nomor, Judul Utama, Badge Status / Tipe -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -51,7 +54,7 @@
                 android:background="#DBEAFE"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="2dp"
-                android:text="AKTIF"
+                android:text="WA"
                 android:textColor="#1D4ED8"
                 android:textSize="11sp"
                 android:textStyle="bold"
@@ -69,7 +72,7 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <!-- Baris 3: Nomor HP / Pengirim + Tombol Salin & WA -->
+        <!-- Baris 3: Nomor HP / Pengirim + Tombol Salin & Chat WA / Tele -->
         <LinearLayout
             android:id="@+id/layoutPhoneRow"
             android:layout_width="match_parent"
@@ -115,10 +118,11 @@
                 android:text="Chat WA"
                 android:textColor="#15803D"
                 android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Baris 4: Detail Kolom Tambahan -->
+        <!-- Baris 4: Limit, Jadwal, & Detail Kolom Tambahan -->
         <TextView
             android:id="@+id/tvLocalDetails"
             android:layout_width="match_parent"
@@ -130,7 +134,7 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <!-- Baris 5: Nominal Saldo / Deposit & Waktu -->
+        <!-- Baris 5: Nominal Saldo / Deposit & Tanggal Aktif Terakhir -->
         <LinearLayout
             android:id="@+id/layoutAmountRow"
             android:layout_width="match_parent"
@@ -150,7 +154,7 @@
                     android:id="@+id/tvLocalAmountLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="NOMINAL"
+                    android:text="SALDO RS"
                     android:textColor="#64748B"
                     android:textSize="10sp" />
 
@@ -168,7 +172,7 @@
                 android:id="@+id/tvLocalDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="29/11/2026"
+                android:text="29/11/2026 14.30"
                 android:textColor="#64748B"
                 android:textSize="11sp" />
         </LinearLayout>
