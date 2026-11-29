@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.bep.tagihanrs.databinding.ItemTagihanBinding
 import com.bep.tagihanrs.model.TagihanItem
+import com.bep.tagihanrs.util.FollowUpStorage
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -37,9 +38,13 @@ class TagihanAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: TagihanItem) {
+            val context = binding.root.context
             binding.tvNo.text = "#${item.no}"
             binding.tvNamaToko.text = item.namaToko.ifBlank { item.id }
             binding.tvSuspendBadge.visibility = if (item.isSuspended) View.VISIBLE else View.GONE
+
+            val inRecap = FollowUpStorage.isInRecap(context, item.id)
+            binding.tvRecapBadge.visibility = if (inRecap) View.VISIBLE else View.GONE
 
             val subParts = mutableListOf<String>()
             if (item.id.isNotBlank()) subParts.add("ID: ${item.id}")
@@ -53,6 +58,14 @@ class TagihanAdapter(
                 binding.tvJadwalCatatan.text = item.jadwalCatatan
             } else {
                 binding.tvJadwalCatatan.visibility = View.GONE
+            }
+
+            val latestNote = FollowUpStorage.getLatestNoteText(context, item.id)
+            if (!latestNote.isNullOrBlank()) {
+                binding.tvFollowUpNotePreview.visibility = View.VISIBLE
+                binding.tvFollowUpNotePreview.text = "Follow-Up: $latestNote"
+            } else {
+                binding.tvFollowUpNotePreview.visibility = View.GONE
             }
 
             binding.tvSaldo.text = numberFormat.format(item.saldo)
