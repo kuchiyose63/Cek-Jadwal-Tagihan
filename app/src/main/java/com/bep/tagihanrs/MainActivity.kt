@@ -18,11 +18,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bep.tagihanrs.databinding.ActivityMainBinding
+import com.bep.tagihanrs.model.ParsedReport
 import com.bep.tagihanrs.model.SheetInfo
 import com.bep.tagihanrs.model.TagihanItem
 import com.bep.tagihanrs.ui.TagihanAdapter
 import com.bep.tagihanrs.util.OneDriveHelper
 import com.bep.tagihanrs.util.XlsxParser
+import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,6 +44,9 @@ class MainActivity : AppCompatActivity() {
 
     private var availableSheets: List<SheetInfo> = emptyList()
     private var penjabOptions: List<String> = listOf("Semua Sales")
+    private var currentReport: ParsedReport? = null
+    private var activeTabIndex: Int = 0
+
     private var allItems: List<TagihanItem> = emptyList()
     private var rawTotalTagihan: Long = 0L
 
@@ -103,6 +108,16 @@ class MainActivity : AppCompatActivity() {
         binding.btnAbout.setOnClickListener {
             showAboutAndChangelogDialog()
         }
+
+        binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {
+                activeTabIndex = tab?.position ?: 0
+                refreshActiveTabDisplay()
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {}
+        })
 
         binding.spinnerSheet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -232,15 +247,35 @@ class MainActivity : AppCompatActivity() {
                 val report = withContext(Dispatchers.IO) {
                     XlsxParser.parseSheet(cachedExcelFile, sheet)
                 }
-                binding.tvReportTitle.text = report.reportTitle
-                allItems = report.items
-                rawTotalTagihan = report.totalTagihan
-                updatePenjabSpinner(report.items)
-                applyFilter()
+                currentReport = report
+                binding.tabLayout.getTabAt(0)?.text = "Jadwal (${report.jadwalItems.size})"
+                binding.tabLayout.getTabAt(1)?.text = "Belum Tuntas (${report.belumTuntasItems.size})"
+                refreshActiveTabDisplay()
             } catch (e: Exception) {
                 Toast.makeText(this@MainActivity, "Gagal memproses sheet: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun refreshActiveTabDisplay() {
+        val report = currentReport ?: return
+        if (activeTabIndex == 0) {
+            binding.tvReportTitle.text = report.jadwalTitle
+            allItems = report.jadwalItems
+            rawTotalTagihan = report.jadwalTotal
+            binding.chipSus.visibility = View.VISIBLE
+        } else {
+            binding.tvReportTitle.text = report.belumTuntasTitle
+            allItems = report.belumTuntasItems
+            rawTotalTagihan = report.belumTuntasTotal
+            if (binding.chipGroupFilter.checkedChipId == R.id.chipSus) {
+                binding.chipAll.isChecked = true
+            }
+            binding.chipSus.visibility = View.GONE
+        }
+
+        updatePenjabSpinner(allItems)
+        applyFilter()
     }
 
     private fun updatePenjabSpinner(items: List<TagihanItem>) {
@@ -314,17 +349,18 @@ class MainActivity : AppCompatActivity() {
             <b>Cek Jadwal Tagihan</b><br/>
             Versi: <b>v${BuildConfig.VERSION_NAME}</b> (Build #${BuildConfig.VERSION_CODE})<br/><br/>
             <b>Tentang Aplikasi:</b><br/>
-            Aplikasi pemantau jadwal penagihan reseller langsung dari tautan publik Excel OneDrive tanpa perlu login akun Microsoft. Mendukung multi-sheet, filter per sales/penjab, pencarian cepat, dan penyimpanan cache offline.<br/><br/>
+            Aplikasi pemantau jadwal penagihan dan tagihan belum tuntas reseller langsung dari tautan publik Excel OneDrive tanpa perlu login akun Microsoft.<br/><br/>
             <b>Riwayat Versi (Changelog):</b><br/><br/>
-            <b>• v1.2.x (Terbaru)</b><br/>
+            <b>• v1.3.x (Terbaru)</b><br/>
+            - Menambahkan tab menu <b>Belum Tuntas</b> untuk memantau daftar <i>BELUM TUNTAS &amp; RS SUSPEND/ZERO</i> yang berada di bawah tabel jadwal pada sheet yang sama.<br/>
+            - Pemetaan otomatis susunan kolom tabel Belum Tuntas (<code>ID</code>, <code>UPLINE</code>, <code>NAMA TOKO</code>, <code>LIMIT</code>, <code>SALDO</code>, <code>PENJAB</code>, <code>JADWAL</code>, <code>AKTIVITAS TERAKHIR</code>).<br/>
+            - Filter pencarian, pilihan Sales/Penjab, serta ringkasan total nominal menyesuaikan tab yang sedang dibuka.<br/><br/>
+            <b>• v1.2.x</b><br/>
             - Membaca seluruh blok tabel sales dalam satu sheet secara utuh.<br/>
-            - Validasi ketat kolom jadwal (wajib kolom SUS <code>TRUE/FALSE</code>) sehingga tabel non-jadwal pada seluruh sheet awal maupun akhir bulan tidak ikut terbaca.<br/>
-            - Menambahkan kotak dropdown filter <b>Sales / Penjab</b>.<br/>
-            - Otomatis memilih sheet terakhir saat menekan tombol <b>Ambil</b>.<br/>
+            - Menambahkan kotak dropdown filter <b>Sales / Penjab</b> dan otomatis memilih sheet terakhir.<br/>
             - Penambahan menu <b>Info &amp; Riwayat Versi</b> di dalam aplikasi.<br/><br/>
             <b>• v1.1.x</b><br/>
-            - Dukungan tautan publik OneDrive format baru (<code>1drv.ms/x/c/...</code>) tanpa login.<br/>
-            - Penomoran versi build otomatis melalui GitHub Actions.<br/><br/>
+            - Dukungan tautan publik OneDrive format baru (<code>1drv.ms/x/c/...</code>) tanpa login dan auto-increment versi build.<br/><br/>
             <b>• v1.0.0</b><br/>
             - Rilis awal: input link OneDrive, riwayat link bulanan, pemilih sheet, mode offline cache, dan filter status toko.
         """.trimIndent()
