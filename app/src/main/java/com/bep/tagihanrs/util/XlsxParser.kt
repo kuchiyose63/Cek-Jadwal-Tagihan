@@ -16,6 +16,11 @@ import kotlin.math.roundToLong
 
 object XlsxParser {
 
+    private enum class SectionMode {
+        JADWAL,
+        BELUM_TUNTAS
+    }
+
     private class RowData {
         private val cells = mutableMapOf<Int, String>()
 
@@ -27,6 +32,12 @@ object XlsxParser {
 
         val values: Collection<String>
             get() = cells.values
+
+        val nonBlankEntries: List<Pair<Int, String>>
+            get() = cells.entries
+                .filter { it.value.isNotBlank() }
+                .sortedBy { it.key }
+                .map { it.key to it.value.trim() }
     }
 
     fun getSheets(xlsxFile: File): List<SheetInfo> {
@@ -52,120 +63,226 @@ object XlsxParser {
 
         val rows = parseWorksheetRows(sheetBytes, sharedStrings)
         if (rows.isEmpty()) {
-            return ParsedReport("DATA KOSONG", emptyList(), 0L)
+            return ParsedReport(
+                jadwalTitle = "DATA KOSONG",
+                jadwalItems = emptyList(),
+                jadwalTotal = 0L,
+                belumTuntasTitle = "BELUM TUNTAS",
+                belumTuntasItems = emptyList(),
+                belumTuntasTotal = 0L
+            )
         }
 
-        // Ambil judul laporan dari baris judul jadwal (misal: TAGIHAN TANGGAL 17 NOVEMBER 2026)
-        val reportTitle = rows.firstOrNull { row ->
-            row.values.any {
-                it.contains("TAGIHAN TANGGAL", ignoreCase = true)
-            }
+        val jadwalTitle = rows.firstOrNull { row ->
+            row.values.any { it.contains("TAGIHAN TANGGAL", ignoreCase = true) }
         }?.values?.firstOrNull { it.isNotBlank() }
             ?: rows.firstOrNull()?.values?.firstOrNull { it.isNotBlank() }
             ?: sheet.name
 
-        val items = mutableListOf<TagihanItem>()
-        val tableTotals = mutableListOf<Long>()
-        var isScheduleSection = true
+        var belumTuntasTitle = "BELUM TUNTAS & RS SUSPEND/ZERO"
+
+        val jadwalItems = mutableListOf<TagihanItem>()
+        val jadwalTotals = mutableListOf<Long>()
+
+        val belumTuntasItems = mutableListOf<TagihanItem>()
+        val belumTuntasTotals = mutableListOf<Long>()
+
+        var mode = SectionMode.JADWAL
+        var currentBelumTuntasSales = ""
+
+        // Indeks kolom default untuk tabel BELUM TUNTAS (akan diperbarui otomatis saat membaca header)
+        var btColNo = 0
+        var btColId = 1
+        var btColUpline = 2
+        var btColNamaToko = 3
+        var btColLimit = 4
+        var btColSaldo = 5
+        var btColPenjab = 6
+        var btColJadwal = 7
+        var btColAktivitas = 8
 
         for (row in rows) {
             if (row.values.all { it.isBlank() }) continue
 
-            val no = row[0].orEmpty().trim()
+            val col0 = row[0].orEmpty().trim()
             val col1 = row[1].orEmpty().trim()
-            val upline = row[2].orEmpty().trim()
-            val id = row[3].orEmpty().trim()
-            val namaToko = row[4].orEmpty().trim()
-            val penjab = row[5].orEmpty().trim()
-            val jadwalRaw = row[6].orEmpty().trim()
-            val aktivitasRaw = row[7].orEmpty().trim()
-            val limitRaw = row[8].orEmpty().trim()
-            val saldoRaw = row[9].orEmpty().trim()
-
             val isDataSusRow = col1.equals("TRUE", ignoreCase = true) || col1.equals("FALSE", ignoreCase = true)
 
-            // Deteksi judul banner non-jadwal (BELUM TUNTAS, RS SUSPEND, ZERO, TUNGGAKAN)
+            // 1. Deteksi banner judul bagian (BELUM TUNTAS vs TAGIHAN TANGGAL)
             if (!isDataSusRow) {
-                val isExcludedBanner = row.values.any {
+                val belumTuntasBanner = row.values.firstOrNull {
                     it.contains("BELUM TUNTAS", ignoreCase = true) ||
                         it.contains("RS SUSPEND", ignoreCase = true) ||
-                        it.contains("SUSPEND/ZERO", ignoreCase = true) ||
-                        it.contains("TUNGGAKAN", ignoreCase = true)
+                        it.contains("SUSPEND/ZERO", ignoreCase = true)
                 }
-                if (isExcludedBanner) {
-                    isScheduleSection = false
+                if (belumTuntasBanner != null) {
+                    mode = SectionMode.BELUM_TUNTAS
+                    belumTuntasTitle = belumTuntasBanner.trim()
                     continue
                 }
 
-                // Aktifkan kembali hanya jika menemui banner judul jadwal utama ("TAGIHAN TANGGAL ...")
-                val isScheduleBanner = row.values.any {
+                val isJadwalBanner = row.values.any {
                     it.contains("TAGIHAN TANGGAL", ignoreCase = true)
                 }
-                if (isScheduleBanner) {
-                    isScheduleSection = true
+                if (isJadwalBanner) {
+                    mode = SectionMode.JADWAL
                     continue
                 }
             }
 
-            // Deteksi baris header kolom
+            // 2. Deteksi baris header kolom
             val isHeaderRow = row.values.any { it.equals("NAMA TOKO", ignoreCase = true) } ||
-                (no.equals("NO", ignoreCase = true) && (col1.equals("SUS", ignoreCase = true) || col1.equals("ID", ignoreCase = true)))
+                (col0.equals("NO", ignoreCase = true) && (col1.equals("SUS", ignoreCase = true) || col1.equals("ID", ignoreCase = true)))
+
             if (isHeaderRow) {
-                // Tabel jadwal memiliki kolom ke-2 "SUS" dan kolom ke-5 "NAMA TOKO"
-                isScheduleSection = col1.equals("SUS", ignoreCase = true) &&
-                    namaToko.equals("NAMA TOKO", ignoreCase = true)
-                continue
-            }
-
-            // Abaikan seluruh baris di luar bagian jadwal
-            if (!isScheduleSection) continue
-
-            // Catat nominal TOTAL TAGIHAN hanya dari kolom J (index 9) pada tabel jadwal
-            val isTotalRow = row.values.any { it.contains("TOTAL TAGIHAN", ignoreCase = true) }
-            if (isTotalRow) {
-                val totalColJ = row[9].orEmpty().trim()
-                if (totalColJ.isNotBlank()) {
-                    tableTotals.add(parseNumber(totalColJ))
+                if (col1.equals("SUS", ignoreCase = true)) {
+                    mode = SectionMode.JADWAL
+                } else {
+                    mode = SectionMode.BELUM_TUNTAS
+                    // Petakan posisi kolom tabel Belum Tuntas secara dinamis dari baris header
+                    for ((idx, label) in row.nonBlankEntries) {
+                        when {
+                            label.equals("NO", ignoreCase = true) -> btColNo = idx
+                            label.equals("ID", ignoreCase = true) -> btColId = idx
+                            label.equals("UPLINE", ignoreCase = true) -> btColUpline = idx
+                            label.equals("NAMA TOKO", ignoreCase = true) -> btColNamaToko = idx
+                            label.equals("LIMIT", ignoreCase = true) -> btColLimit = idx
+                            label.equals("SALDO", ignoreCase = true) -> btColSaldo = idx
+                            label.equals("PENJAB", ignoreCase = true) -> btColPenjab = idx
+                            label.equals("JADWAL", ignoreCase = true) -> btColJadwal = idx
+                            label.contains("AKTIVITAS", ignoreCase = true) -> btColAktivitas = idx
+                        }
+                    }
                 }
                 continue
             }
 
-            // Validasi ketat baris data jadwal:
-            // 1. Kolom SUS (index 1) wajib TRUE atau FALSE (bukan ID toko seperti BEP...)
-            if (!isDataSusRow) continue
+            // 3. Proses baris sesuai bagian aktif
+            if (mode == SectionMode.JADWAL) {
+                val isTotalRow = row.values.any { it.equals("TOTAL TAGIHAN", ignoreCase = true) }
+                if (isTotalRow) {
+                    val totalColJ = row[9].orEmpty().trim()
+                    if (totalColJ.isNotBlank()) {
+                        jadwalTotals.add(parseNumber(totalColJ))
+                    }
+                    continue
+                }
 
-            // 2. Kolom PENJAB (index 5) tidak boleh berupa angka saldo
-            if (isNumericOnly(penjab)) continue
+                if (!isDataSusRow) continue
 
-            if (namaToko.isBlank() && id.isBlank()) continue
+                val upline = row[2].orEmpty().trim()
+                val id = row[3].orEmpty().trim()
+                val namaToko = row[4].orEmpty().trim()
+                val penjab = row[5].orEmpty().trim()
+                val jadwalRaw = row[6].orEmpty().trim()
+                val aktivitasRaw = row[7].orEmpty().trim()
+                val limitRaw = row[8].orEmpty().trim()
+                val saldoRaw = row[9].orEmpty().trim()
 
-            val (kodeJadwal, catatanJadwal) = splitJadwal(jadwalRaw)
+                if (isNumericOnly(penjab)) continue
+                if (namaToko.isBlank() && id.isBlank()) continue
 
-            items.add(
-                TagihanItem(
-                    no = no.ifBlank { (items.size + 1).toString() },
-                    isSuspended = col1.equals("TRUE", ignoreCase = true),
-                    upline = upline,
-                    id = id,
-                    namaToko = namaToko,
-                    penjab = penjab,
-                    jadwalRaw = jadwalRaw,
-                    jadwalKode = kodeJadwal,
-                    jadwalCatatan = catatanJadwal,
-                    aktivitasTerakhir = formatAktivitas(aktivitasRaw),
-                    limit = parseNumber(limitRaw),
-                    saldo = parseNumber(saldoRaw)
+                val (kodeJadwal, catatanJadwal) = splitJadwal(jadwalRaw)
+
+                jadwalItems.add(
+                    TagihanItem(
+                        no = col0.ifBlank { (jadwalItems.size + 1).toString() },
+                        isSuspended = col1.equals("TRUE", ignoreCase = true),
+                        upline = upline,
+                        id = id,
+                        namaToko = namaToko,
+                        penjab = penjab,
+                        jadwalRaw = jadwalRaw,
+                        jadwalKode = kodeJadwal,
+                        jadwalCatatan = catatanJadwal,
+                        aktivitasTerakhir = formatAktivitas(aktivitasRaw),
+                        limit = parseNumber(limitRaw),
+                        saldo = parseNumber(saldoRaw)
+                    )
                 )
-            )
+            } else {
+                // Bagian BELUM TUNTAS & RS SUSPEND/ZERO
+                val isTotalRow = row.values.any { it.equals("TOTAL TAGIHAN", ignoreCase = true) }
+                if (isTotalRow) {
+                    val totalSaldo = row[btColSaldo].orEmpty().trim()
+                    if (totalSaldo.isNotBlank()) {
+                        belumTuntasTotals.add(parseNumber(totalSaldo))
+                    }
+                    continue
+                }
+
+                // Deteksi baris sub-judul nama sales (misal baris cyan berisi "ADI", "AGUS", "AZIZ HERU")
+                val entriesNonBlank = row.nonBlankEntries
+                if (entriesNonBlank.size == 1) {
+                    val singleText = entriesNonBlank[0].second
+                    if (singleText.any { it.isLetter() } &&
+                        !singleText.equals("NIHIL", ignoreCase = true) &&
+                        !singleText.equals("CLEAR", ignoreCase = true)
+                    ) {
+                        currentBelumTuntasSales = singleText
+                    }
+                    continue
+                }
+
+                val noVal = row[btColNo].orEmpty().trim()
+                val id = row[btColId].orEmpty().trim()
+                val upline = row[btColUpline].orEmpty().trim()
+                val namaToko = row[btColNamaToko].orEmpty().trim()
+                val limitRaw = row[btColLimit].orEmpty().trim()
+                val saldoRaw = row[btColSaldo].orEmpty().trim()
+                val penjabCell = row[btColPenjab].orEmpty().trim()
+                val jadwalRaw = row[btColJadwal].orEmpty().trim()
+                val aktivitasRaw = row[btColAktivitas].orEmpty().trim()
+
+                if (namaToko.isBlank() && id.isBlank()) continue
+
+                val resolvedPenjab = when {
+                    penjabCell.isNotBlank() && !isNumericOnly(penjabCell) -> penjabCell
+                    currentBelumTuntasSales.isNotBlank() -> currentBelumTuntasSales
+                    else -> "-"
+                }
+
+                val (kodeJadwal, catatanJadwal) = splitJadwal(jadwalRaw)
+
+                belumTuntasItems.add(
+                    TagihanItem(
+                        no = noVal.ifBlank { (belumTuntasItems.size + 1).toString() },
+                        isSuspended = false,
+                        upline = upline,
+                        id = id,
+                        namaToko = namaToko,
+                        penjab = resolvedPenjab,
+                        jadwalRaw = jadwalRaw,
+                        jadwalKode = kodeJadwal,
+                        jadwalCatatan = catatanJadwal,
+                        aktivitasTerakhir = formatAktivitas(aktivitasRaw),
+                        limit = parseNumber(limitRaw),
+                        saldo = parseNumber(saldoRaw)
+                    )
+                )
+            }
         }
 
-        val grandTotal = if (tableTotals.isNotEmpty()) {
-            tableTotals.sum()
+        val grandTotalJadwal = if (jadwalTotals.isNotEmpty()) {
+            jadwalTotals.sum()
         } else {
-            items.sumOf { it.saldo }
+            jadwalItems.sumOf { it.saldo }
         }
 
-        return ParsedReport(reportTitle, items, grandTotal)
+        val grandTotalBelumTuntas = if (belumTuntasTotals.isNotEmpty()) {
+            belumTuntasTotals.sum()
+        } else {
+            belumTuntasItems.sumOf { it.saldo }
+        }
+
+        return ParsedReport(
+            jadwalTitle = jadwalTitle,
+            jadwalItems = jadwalItems,
+            jadwalTotal = grandTotalJadwal,
+            belumTuntasTitle = belumTuntasTitle,
+            belumTuntasItems = belumTuntasItems,
+            belumTuntasTotal = grandTotalBelumTuntas
+        )
     }
 
     private fun isNumericOnly(text: String): Boolean {
