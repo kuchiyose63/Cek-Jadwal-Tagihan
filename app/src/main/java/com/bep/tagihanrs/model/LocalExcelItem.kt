@@ -12,7 +12,11 @@ data class LocalExcelItem(
     val upline: String,
     val penjab: String,
     val phone: String,
+    val senderType: String, // "WA", "TELE", atau "LAINNYA"
     val status: String,
+    val jadwal: String,
+    val limit: Long,
+    val hasLimit: Boolean,
     val tanggal: String,
     val nominal: Long,
     val hasNominal: Boolean,
