@@ -17,7 +17,7 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Baris 1: Nomor, Nama Toko, Badge Suspend -->
+        <!-- Baris 1: Nomor, Nama Toko, Badge Rekap / Suspend -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -48,9 +48,24 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvRecapBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:background="#DCFCE7"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="2dp"
+                android:text="REKAP"
+                android:textColor="#15803D"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/tvSuspendBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
                 android:background="#FEE2E2"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="2dp"
@@ -71,7 +86,7 @@
             android:textColor="#475569"
             android:textSize="12sp" />
 
-        <!-- Baris 3: Badge Jadwal & Catatan -->
+        <!-- Baris 3: Badge Jadwal & Catatan Jadwal -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -105,6 +120,21 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <!-- Preview Catatan Hasil Follow-Up (Jika Ada) -->
+        <TextView
+            android:id="@+id/tvFollowUpNotePreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#F0FDFA"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="Catatan Follow-Up: -"
+            android:textColor="#0F766E"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <!-- Baris 4: Saldo Tagihan, Limit, Aktivitas Terakhir -->
         <LinearLayout
