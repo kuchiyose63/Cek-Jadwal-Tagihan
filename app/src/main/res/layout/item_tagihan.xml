@@ -4,6 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
     app:cardBackgroundColor="#FFFFFF"
     app:cardCornerRadius="10dp"
     app:cardElevation="2dp">
@@ -14,7 +17,7 @@
         android:orientation="vertical"
         android:padding="12dp">
 
-        <!-- Baris 1: No, Nama Toko, Badge SUS -->
+        <!-- Baris 1: Nomor, Nama Toko, Badge Suspend -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -39,13 +42,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:text="AZKA CELL VIP e11"
+                android:text="NAMA TOKO"
                 android:textColor="#0F172A"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvBadgeSus"
+                android:id="@+id/tvSuspendBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="#FEE2E2"
@@ -60,15 +63,15 @@
 
         <!-- Baris 2: ID, Upline, Penjab -->
         <TextView
-            android:id="@+id/tvIdUpline"
+            android:id="@+id/tvInfoSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="ID: BEP5150  •  Upline: BEP5008  •  Penjab: ADI"
+            android:text="ID: BEP5360 • Upline: BEP5008 • Penjab: ADI"
             android:textColor="#475569"
             android:textSize="12sp" />
 
-        <!-- Baris 3: Jadwal & Catatan -->
+        <!-- Baris 3: Badge Jadwal & Catatan -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -83,37 +86,31 @@
                 android:background="#DBEAFE"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
-                android:text="Jadwal: 6+"
+                android:text="Jadwal: 2"
                 android:textColor="#1D4ED8"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvJadwalCatatan"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_marginStart="6dp"
                 android:background="#FEF3C7"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
-                android:text="JGN DIBUKA DL KLO SDH BYR"
+                android:text="Catatan"
                 android:textColor="#B45309"
                 android:textSize="11sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginVertical="8dp"
-            android:background="#E2E8F0" />
-
-        <!-- Baris 4: Saldo, Limit, Aktivitas Terakhir -->
+        <!-- Baris 4: Saldo Tagihan, Limit, Aktivitas Terakhir -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:gravity="bottom"
             android:orientation="horizontal">
 
@@ -134,7 +131,7 @@
                     android:id="@+id/tvSaldo"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="-3.864.887"
+                    android:text="-167.794"
                     android:textColor="#DC2626"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -150,16 +147,16 @@
                     android:id="@+id/tvLimit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Limit: -4.000.000"
-                    android:textColor="#334155"
-                    android:textSize="12sp" />
+                    android:text="Limit: 0"
+                    android:textColor="#475569"
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/tvAktivitas"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Aktivitas: 27/11/2026 08.51"
+                    android:text="29/11/2026 20.11"
                     android:textColor="#64748B"
                     android:textSize="11sp" />
             </LinearLayout>
