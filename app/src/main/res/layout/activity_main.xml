@@ -57,7 +57,7 @@
                 app:strokeColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- Panel Kontrol 1: Input URL OneDrive (Untuk Menu Jadwal & Belum Tuntas) -->
+        <!-- Panel Kontrol 1: Input URL OneDrive (Menu Jadwal & Belum Tuntas) -->
         <LinearLayout
             android:id="@+id/layoutOneDriveControls"
             android:layout_width="match_parent"
@@ -81,6 +81,8 @@
                     android:inputType="textUri"
                     android:maxLines="1"
                     android:paddingHorizontal="10dp"
+                    android:textColor="#0F172A"
+                    android:textColorHint="#94A3B8"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -133,67 +135,39 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Panel Kontrol 2: Import Excel Lokal (Untuk Menu All RS, Histori Depo, No. Pengirim) -->
+        <!-- Panel Kontrol 2: Import Excel Lokal (Tanpa Dropdown Sheet) -->
         <LinearLayout
             android:id="@+id/layoutLocalControls"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:visibility="gone">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnImportExcel"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:backgroundTint="#F59E0B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="Import Excel (.xlsx)"
+                android:textColor="#1E293B"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvLocalFileInfo"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnImportExcel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:backgroundTint="#F59E0B"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Import Excel (.xlsx)"
-                    android:textColor="#1E293B"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvLocalFileInfo"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:text="Belum ada file Excel diimpor"
-                    android:textColor="#E2E8F0"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Sheet Excel: "
-                    android:textColor="#E2E8F0"
-                    android:textSize="12sp" />
-
-                <Spinner
-                    android:id="@+id/spinnerLocalSheet"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#FFFFFF" />
-            </LinearLayout>
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Belum ada file Excel diimpor"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -278,10 +252,12 @@
             android:layout_height="42dp"
             android:layout_weight="1.35"
             android:background="@android:drawable/edit_text"
-            android:hint="Cari ID, Nama, atau No. HP..."
+            android:hint="Cari ID atau Nama..."
             android:inputType="text"
             android:maxLines="1"
             android:paddingHorizontal="10dp"
+            android:textColor="#0F172A"
+            android:textColorHint="#94A3B8"
             android:textSize="13sp" />
 
         <LinearLayout
@@ -301,7 +277,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Filter Status Chip (Untuk Jadwal & Belum Tuntas) -->
+    <!-- Filter Status Chip -->
     <HorizontalScrollView
         android:id="@+id/scrollChips"
         android:layout_width="match_parent"
@@ -324,6 +300,7 @@
                 android:checked="true"
                 android:text="Semua" />
 
+            <!-- Chip Khusus Jadwal & Belum Tuntas -->
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipSus"
                 style="@style/Widget.Material3.Chip.Filter"
@@ -344,6 +321,23 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Limit 0" />
+
+            <!-- Chip Khusus No. Pengirim -->
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipSenderWa"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="WhatsApp (WA)"
+                android:visibility="gone" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipSenderTele"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Telegram (Tele)"
+                android:visibility="gone" />
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
 
