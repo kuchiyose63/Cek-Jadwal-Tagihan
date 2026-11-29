@@ -127,6 +127,31 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Tab Menu: Jadwal Tagihan & Belum Tuntas -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabLayout"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:background="#FFFFFF"
+        android:elevation="2dp"
+        app:tabGravity="fill"
+        app:tabIndicatorColor="#0F766E"
+        app:tabIndicatorHeight="3dp"
+        app:tabMode="fixed"
+        app:tabSelectedTextColor="#0F766E"
+        app:tabTextColor="#64748B">
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Jadwal Tagihan" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Belum Tuntas" />
+    </com.google.android.material.tabs.TabLayout>
+
     <!-- Kartu Ringkasan Total Tagihan -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
