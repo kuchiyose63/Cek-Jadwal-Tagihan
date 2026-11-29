@@ -247,7 +247,9 @@ class MainActivity : AppCompatActivity() {
         val previousSelected = penjabOptions.getOrNull(binding.spinnerPenjab.selectedItemPosition)
         val distinctSales = items
             .map { it.penjab.trim() }
-            .filter { it.isNotBlank() }
+            .filter { name ->
+                name.isNotBlank() && name.any { it.isLetter() }
+            }
             .distinct()
             .sorted()
 
@@ -316,7 +318,7 @@ class MainActivity : AppCompatActivity() {
             <b>Riwayat Versi (Changelog):</b><br/><br/>
             <b>• v1.2.x (Terbaru)</b><br/>
             - Membaca seluruh blok tabel sales dalam satu sheet secara utuh.<br/>
-            - Mengecualikan bagian <i>BELUM TUNTAS &amp; RS SUSPEND/ZERO</i> agar hanya jadwal penagihan aktif yang dihitung.<br/>
+            - Validasi ketat kolom jadwal (wajib kolom SUS <code>TRUE/FALSE</code>) sehingga tabel non-jadwal pada seluruh sheet awal maupun akhir bulan tidak ikut terbaca.<br/>
             - Menambahkan kotak dropdown filter <b>Sales / Penjab</b>.<br/>
             - Otomatis memilih sheet terakhir saat menekan tombol <b>Ambil</b>.<br/>
             - Penambahan menu <b>Info &amp; Riwayat Versi</b> di dalam aplikasi.<br/><br/>
