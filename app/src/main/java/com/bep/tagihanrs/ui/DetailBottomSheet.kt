@@ -148,9 +148,20 @@ object DetailBottomSheet {
         binding.tvDetailAktivitas.text = "Aktif: $resolvedAktivitas"
         binding.tvDetailSuspend.visibility = if (isSuspended) View.VISIBLE else View.GONE
 
+        val ketLines = mutableListOf<String>()
         if (tagihanItem != null && tagihanItem.jadwalCatatan.isNotBlank()) {
+            ketLines.add("Catatan Jadwal: ${tagihanItem.jadwalCatatan}")
+        }
+        if (tagihanItem != null && tagihanItem.keterangan.isNotBlank()) {
+            ketLines.add("Keterangan: ${tagihanItem.keterangan}")
+        }
+        if (tagihanItem != null && tagihanItem.keteranganTelp.isNotBlank()) {
+            ketLines.add("Keterangan Telp: ${tagihanItem.keteranganTelp}")
+        }
+
+        if (ketLines.isNotEmpty()) {
             binding.tvDetailKeterangan.visibility = View.VISIBLE
-            binding.tvDetailKeterangan.text = "Catatan Jadwal: ${tagihanItem.jadwalCatatan}"
+            binding.tvDetailKeterangan.text = ketLines.joinToString("\n")
         } else {
             binding.tvDetailKeterangan.visibility = View.GONE
         }
@@ -283,6 +294,12 @@ object DetailBottomSheet {
                 if (resolvedSaldo != null) appendLine("Saldo/Tagihan: Rp ${nf.format(resolvedSaldo)}")
                 if (resolvedLimit != null) appendLine("Limit: Rp ${nf.format(resolvedLimit)}")
                 if (resolvedJadwal != "-") appendLine("Jadwal: $resolvedJadwal")
+                if (tagihanItem != null && tagihanItem.keterangan.isNotBlank()) {
+                    appendLine("Keterangan: ${tagihanItem.keterangan}")
+                }
+                if (tagihanItem != null && tagihanItem.keteranganTelp.isNotBlank()) {
+                    appendLine("Keterangan Telp: ${tagihanItem.keteranganTelp}")
+                }
                 if (latestNote.isNotBlank()) appendLine("Catatan Follow-Up: $latestNote")
                 if (matchedContacts.isNotEmpty()) {
                     val contactsStr = matchedContacts.joinToString(", ") { "${it.phone} (${it.senderType})" }
