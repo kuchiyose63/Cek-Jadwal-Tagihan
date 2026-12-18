@@ -12,7 +12,9 @@ data class TagihanItem(
     val jadwalCatatan: String,
     val aktivitasTerakhir: String,
     val limit: Long,
-    val saldo: Long
+    val saldo: Long,
+    val keterangan: String = "",
+    val keteranganTelp: String = ""
 )
 
 data class SheetInfo(
