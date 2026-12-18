@@ -60,6 +60,20 @@ class TagihanAdapter(
                 binding.tvJadwalCatatan.visibility = View.GONE
             }
 
+            if (item.keterangan.isNotBlank()) {
+                binding.tvKeterangan.visibility = View.VISIBLE
+                binding.tvKeterangan.text = "Keterangan: ${item.keterangan}"
+            } else {
+                binding.tvKeterangan.visibility = View.GONE
+            }
+
+            if (item.keteranganTelp.isNotBlank()) {
+                binding.tvKeteranganTelp.visibility = View.VISIBLE
+                binding.tvKeteranganTelp.text = "Ket. Telp: ${item.keteranganTelp}"
+            } else {
+                binding.tvKeteranganTelp.visibility = View.GONE
+            }
+
             val latestNote = FollowUpStorage.getLatestNoteText(context, item.id)
             if (!latestNote.isNullOrBlank()) {
                 binding.tvFollowUpNotePreview.visibility = View.VISIBLE
