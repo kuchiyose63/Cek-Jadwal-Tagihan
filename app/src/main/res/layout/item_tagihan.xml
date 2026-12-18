@@ -121,6 +121,36 @@
                 android:visibility="gone" />
         </LinearLayout>
 
+        <!-- Kolom Keterangan (Belum Tuntas) -->
+        <TextView
+            android:id="@+id/tvKeterangan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#FEF3C7"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="Keterangan: -"
+            android:textColor="#92400E"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- Kolom Keterangan Telp (Belum Tuntas) -->
+        <TextView
+            android:id="@+id/tvKeteranganTelp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#EEF2FF"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="5dp"
+            android:text="Ket. Telp: -"
+            android:textColor="#3730A3"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Preview Catatan Hasil Follow-Up (Jika Ada) -->
         <TextView
             android:id="@+id/tvFollowUpNotePreview"
