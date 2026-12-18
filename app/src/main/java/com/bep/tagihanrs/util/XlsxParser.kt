@@ -90,7 +90,7 @@ object XlsxParser {
         var mode = SectionMode.JADWAL
         var currentBelumTuntasSales = ""
 
-        // Indeks kolom default untuk tabel BELUM TUNTAS (akan diperbarui otomatis saat membaca header)
+        // Indeks kolom default untuk tabel BELUM TUNTAS (diperbarui dinamis saat membaca header)
         var btColNo = 0
         var btColId = 1
         var btColUpline = 2
@@ -100,6 +100,8 @@ object XlsxParser {
         var btColPenjab = 6
         var btColJadwal = 7
         var btColAktivitas = 8
+        var btColKeterangan = -1
+        var btColKeteranganTelp = -1
 
         for (row in rows) {
             if (row.values.all { it.isBlank() }) continue
@@ -139,18 +141,22 @@ object XlsxParser {
                     mode = SectionMode.JADWAL
                 } else {
                     mode = SectionMode.BELUM_TUNTAS
-                    // Petakan posisi kolom tabel Belum Tuntas secara dinamis dari baris header
+                    btColKeterangan = -1
+                    btColKeteranganTelp = -1
                     for ((idx, label) in row.nonBlankEntries) {
+                        val upper = label.trim().uppercase()
                         when {
-                            label.equals("NO", ignoreCase = true) -> btColNo = idx
-                            label.equals("ID", ignoreCase = true) -> btColId = idx
-                            label.equals("UPLINE", ignoreCase = true) -> btColUpline = idx
-                            label.equals("NAMA TOKO", ignoreCase = true) -> btColNamaToko = idx
-                            label.equals("LIMIT", ignoreCase = true) -> btColLimit = idx
-                            label.equals("SALDO", ignoreCase = true) -> btColSaldo = idx
-                            label.equals("PENJAB", ignoreCase = true) -> btColPenjab = idx
-                            label.equals("JADWAL", ignoreCase = true) -> btColJadwal = idx
-                            label.contains("AKTIVITAS", ignoreCase = true) -> btColAktivitas = idx
+                            upper == "NO" -> btColNo = idx
+                            upper == "ID" -> btColId = idx
+                            upper == "UPLINE" -> btColUpline = idx
+                            upper == "NAMA TOKO" -> btColNamaToko = idx
+                            upper == "LIMIT" -> btColLimit = idx
+                            upper == "SALDO" -> btColSaldo = idx
+                            upper == "PENJAB" -> btColPenjab = idx
+                            upper == "JADWAL" -> btColJadwal = idx
+                            upper.contains("AKTIVITAS") || upper.contains("AKTIFITAS") -> btColAktivitas = idx
+                            upper.contains("KETERANGAN") && (upper.contains("TELP") || upper.contains("TLP")) -> btColKeteranganTelp = idx
+                            upper == "KETERANGAN" || (upper.contains("KETERANGAN") && !upper.contains("TELP") && !upper.contains("TLP")) -> btColKeterangan = idx
                         }
                     }
                 }
@@ -233,6 +239,8 @@ object XlsxParser {
                 val penjabCell = row[btColPenjab].orEmpty().trim()
                 val jadwalRaw = row[btColJadwal].orEmpty().trim()
                 val aktivitasRaw = row[btColAktivitas].orEmpty().trim()
+                val keteranganVal = if (btColKeterangan >= 0) row[btColKeterangan].orEmpty().trim() else ""
+                val keteranganTelpVal = if (btColKeteranganTelp >= 0) row[btColKeteranganTelp].orEmpty().trim() else ""
 
                 if (namaToko.isBlank() && id.isBlank()) continue
 
@@ -257,7 +265,9 @@ object XlsxParser {
                         jadwalCatatan = catatanJadwal,
                         aktivitasTerakhir = formatAktivitas(aktivitasRaw),
                         limit = parseNumber(limitRaw),
-                        saldo = parseNumber(saldoRaw)
+                        saldo = parseNumber(saldoRaw),
+                        keterangan = keteranganVal,
+                        keteranganTelp = keteranganTelpVal
                     )
                 )
             }
